@@ -19,7 +19,16 @@ static bool initialized = false;
 
 #if defined(PLATFORM_ESP32)
 static DShotRMT *dshotInstances[PWM_MAX_CHANNELS] = {nullptr};
+// RMT TX channel count varies by chip:
+// ESP32 classic: 8 TX channels
+// ESP32-S3: 8 TX channels (all configurable)
+// ESP32-C3: 2 TX channels (fixed, ch 0-1 are TX, ch 2-3 are RX)
+#if defined(PLATFORM_ESP32_C3)
+const uint8_t RMT_MAX_CHANNELS = 2;
+#else
 const uint8_t RMT_MAX_CHANNELS = 8;
+#endif
+
 #endif
 
 // true when the RX has a new channels packet
