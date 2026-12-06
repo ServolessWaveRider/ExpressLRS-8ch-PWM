@@ -2,11 +2,15 @@
 
 #if defined(PLATFORM_ESP32)
 #include <driver/ledc.h>
+#include <soc/soc_caps.h>
+// C2 没有 MCPWM 外设，IDF 也不会把它加进构建；无条件包含会在 C2 上直接编译失败
+#if SOC_MCPWM_SUPPORTED
 #include <driver/mcpwm.h>
+#endif
 
 #include "logging.h"
 
-#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3) || defined(PLATFORM_ESP32_C2)
 #define SPEED_MODE LEDC_LOW_SPEED_MODE
 #else
 #define SPEED_MODE LEDC_HIGH_SPEED_MODE
@@ -72,7 +76,7 @@ static void ledcSetupEx(uint8_t chan, ledc_timer_t timer, uint32_t freq, uint8_t
         .duty_resolution = (ledc_timer_bit_t)bit_num,
         .timer_num = timer,
         .freq_hz = freq,
-        .clk_cfg = LEDC_USE_APB_CLK,
+        .clk_cfg = LEDC_AUTO_CLK,
     };
     if (ledc_timer_config(&ledc_timer) != ESP_OK)
     {
@@ -199,7 +203,7 @@ void PWMController::release(pwm_channel_t channel)
     if (IS_LEDC_CHANNEL(channel))
     {
         auto ch = LEDC_CHANNEL(channel);
-        ledcDetachPin(ledc_config[ch].pin);
+        ledcDetach(ledc_config[ch].pin);
         ledc_config[ch].pin = -1;
         ledc_config[ch].resolution_bits = 0;
         ledc_config[ch].interval = 0;
@@ -237,7 +241,7 @@ static void setLedcMapped(pwm_channel_t channel, bool active, uint32_t raw)
     {
         if (ledc_config[ch].attached)
         {
-            ledcDetachPin(ledc_config[ch].pin);
+            ledcDetach(ledc_config[ch].pin);
             ledc_config[ch].attached = false;
         }
     }

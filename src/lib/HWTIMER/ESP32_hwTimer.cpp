@@ -22,6 +22,34 @@ static portMUX_TYPE isrMutex = portMUX_INITIALIZER_UNLOCKED;
 #define HWTIMER_TICKS_PER_US 1
 #endif
 
+// ---------------------------------------------------------------------------
+// C2 定时器重编程：必须直接写寄存器
+//
+// Arduino core 3.x 的 timerAlarm() 内部是 gptimer_set_alarm_action()，它不在 IRAM
+// （C2 的 sdkconfig 里 CONFIG_GPTIMER_CTRL_FUNC_IN_IRAM 未开启），而且会取驱动锁。
+// 在 ISR 里调用它必定失败（实测日志："Timer Alarm Write failed, error num=258"），
+// 于是 tick/tock 的半周期切换与相位调整全部失效 —— 表现为能偶尔收到包（靠 DIO1），
+// 但链路 LQ 只有 30% 上下、始终稳不住。
+//
+// C2 每个 timer group 只有一个计数器（TIMG0/T0）。这里改为在 ISR 里直接写
+// alarm_lo/alarm_hi 两个寄存器（timer_ll_set_alarm_value 就是纯寄存器写，ISR 安全），
+// 自动重装由 init() 里一次 timerAlarm(..., true, 0) 在任务上下文设置好。
+// ---------------------------------------------------------------------------
+#if defined(PLATFORM_ESP32_C2)
+#include "soc/timer_group_struct.h"
+#include "hal/timer_ll.h"
+
+#define C2_TIMER_IDX 0
+
+static inline void ICACHE_RAM_ATTR setAlarmTicks(uint32_t ticks)
+{
+    timer_ll_set_alarm_value(&TIMERG0, C2_TIMER_IDX, ticks);
+}
+#define HWTIMER_SET_ALARM(ticks) setAlarmTicks(ticks)
+#else
+#define HWTIMER_SET_ALARM(ticks) timerAlarm(timer, (ticks), true, 0)
+#endif
+
 void ICACHE_RAM_ATTR hwTimer::init(void (*callbackTick)(), void (*callbackTock)())
 {
 
@@ -29,8 +57,15 @@ void ICACHE_RAM_ATTR hwTimer::init(void (*callbackTick)(), void (*callbackTock)(
     {
         hwTimer::callbackTick = callbackTick;
         hwTimer::callbackTock = callbackTock;
-        timer = timerBegin(0, (APB_CLK_FREQ / 1000000 / HWTIMER_TICKS_PER_US), true);
-        timerAttachInterrupt(timer, hwTimer::callback, true);
+        timer = timerBegin(1000000 * HWTIMER_TICKS_PER_US);
+        timerAttachInterrupt(timer, hwTimer::callback);
+#if defined(PLATFORM_ESP32_C2)
+        // 自动重装与 alarm 使能只在任务上下文设置这一次；之后的周期/相位调整
+        // 全部由 ISR 直接写寄存器完成（见文件头说明）。
+        timerAlarm(timer, (uint64_t)HWtimerInterval, true, 0);
+        timer_ll_enable_auto_reload(&TIMERG0, C2_TIMER_IDX, true);
+        timer_ll_enable_alarm(&TIMERG0, C2_TIMER_IDX, true);
+#endif
         DBGLN("hwTimer Init");
     }
 }
@@ -40,7 +75,7 @@ void ICACHE_RAM_ATTR hwTimer::stop()
     if (timer && running)
     {
         running = false;
-        timerAlarmDisable(timer);
+        timerStop(timer);
         DBGLN("hwTimer stop");
     }
 }
@@ -52,7 +87,7 @@ void ICACHE_RAM_ATTR hwTimer::resume()
         // The timer must be restarted so that the new timerAlarmWrite() period is set.
         timerRestart(timer);
 #if defined(TARGET_TX)
-        timerAlarmWrite(timer, HWtimerInterval, true);
+        HWTIMER_SET_ALARM(HWtimerInterval);
 #else
         // We want the timer to fire tock() ASAP after enabling
         // tock() should always be the first event to maintain consistency
@@ -61,10 +96,14 @@ void ICACHE_RAM_ATTR hwTimer::resume()
         // is fired immediately
         // Unlike the 8266 timer, the ESP32 timer can be started without delay.
         // It does not interrupt the currently running IsrCallback(), but triggers immediately once it has completed.
-        timerAlarmWrite(timer, 0 * HWTIMER_TICKS_PER_US, true);
+#if defined(PLATFORM_ESP32_C2)
+        setAlarmTicks(1);   // 1 tick = 立即到点（计数器早已超过 1）
+#else
+        timerAlarm(timer, 0 * HWTIMER_TICKS_PER_US, true, 0);
+#endif
 #endif
         running = true;
-        timerAlarmEnable(timer);
+        timerStart(timer);
         DBGLN("hwTimer resume");
     }
 }
@@ -76,7 +115,7 @@ void ICACHE_RAM_ATTR hwTimer::updateInterval(uint32_t time)
     if (timer)
     {
         DBGLN("hwTimer interval: %d", time);
-        timerAlarmWrite(timer, HWtimerInterval, true);
+        HWTIMER_SET_ALARM(HWtimerInterval);
     }
 }
 
@@ -101,13 +140,13 @@ void ICACHE_RAM_ATTR hwTimer::callback(void)
         uint32_t NextInterval = (HWtimerInterval >> 1) + FreqOffset;
         if (hwTimer::isTick)
         {
-            timerAlarmWrite(timer, NextInterval, true);
+            HWTIMER_SET_ALARM(NextInterval);
             hwTimer::callbackTick();
         }
         else
         {
             NextInterval += PhaseShift;
-            timerAlarmWrite(timer, NextInterval, true);
+            HWTIMER_SET_ALARM(NextInterval);
             PhaseShift = 0;
             hwTimer::callbackTock();
         }

@@ -1,8 +1,8 @@
 #include "targets.h"
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_RX)
+#if defined(PLATFORM_ESP32) && defined(TARGET_RX) && !defined(PLATFORM_ESP32_C2)
 #include "devSerialUpdate.h"
-#include "common.h"
+#include "elrs_common.h"
 #include "hwTimer.h"
 #include "POWERMGNT.h"
 #include "devVTXSPI.h"

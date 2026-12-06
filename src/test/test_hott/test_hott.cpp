@@ -6,7 +6,7 @@
 // SerialHoTT_TLM is receiver-only code
 #define TARGET_RX 1
 #include "CRSFRouter.h"
-#include "common.h"
+#include "elrs_common.h"
 
 CRSFRouter crsfRouter;
 connectionState_e connectionState = connected;

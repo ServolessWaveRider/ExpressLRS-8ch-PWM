@@ -2,7 +2,7 @@
 
 #include <Arduino.h>
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 #include "esp_adc_cal.h"
 #endif
 
@@ -16,7 +16,7 @@ static constexpr uint16_t ADC_MAX_VALUE = 4095;
 static constexpr uint16_t ADC_SATURATION_MARGIN = 24;
 #endif
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 static constexpr int CALIBRATED_ATTENUATION_START = 4;
 #endif
 
@@ -34,7 +34,7 @@ typedef struct {
 
 static const voltageSourceCalibration_t voltageSources[VOLTAGE_SOURCE_COUNT] = {
     {"vbat", "VBat", HARDWARE_vbat, HARDWARE_vbat_offset, HARDWARE_vbat_scale, HARDWARE_vbat_atten, HARDWARE_vbat_noreading, HARDWARE_vbat_cal_min, HARDWARE_vbat_cal_max},
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
     {"vsrc1", "VSrc1", HARDWARE_vsrc1, HARDWARE_vsrc1_offset, HARDWARE_vsrc1_scale, HARDWARE_vsrc1_atten, HARDWARE_vsrc1_noreading, HARDWARE_vsrc1_cal_min, HARDWARE_vsrc1_cal_max},
     {"vsrc2", "VSrc2", HARDWARE_vsrc2, HARDWARE_vsrc2_offset, HARDWARE_vsrc2_scale, HARDWARE_vsrc2_atten, HARDWARE_vsrc2_noreading, HARDWARE_vsrc2_cal_min, HARDWARE_vsrc2_cal_max},
     {"vsrc3", "VSrc3", HARDWARE_vsrc3, HARDWARE_vsrc3_offset, HARDWARE_vsrc3_scale, HARDWARE_vsrc3_atten, HARDWARE_vsrc3_noreading, HARDWARE_vsrc3_cal_min, HARDWARE_vsrc3_cal_max}
@@ -46,7 +46,7 @@ static bool sourceIsDefined(const uint8_t sourceIdx)
     return hardware_pin(voltageSources[sourceIdx].hardwarePin) != UNDEF_PIN;
 }
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 static int getSamplingAttenuation(const int atten)
 {
     if (atten >= CALIBRATED_ATTENUATION_START)
@@ -59,7 +59,7 @@ static int getSamplingAttenuation(const int atten)
 
 static uint32_t convertRawToAdcDomain(const uint8_t sourceIdx, const int atten, const uint32_t raw)
 {
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
     if (atten > ADC_11db)
     {
         esp_adc_cal_characteristics_t characteristics;
@@ -157,7 +157,7 @@ bool VbatCalibration_sampleSource(const uint8_t sourceIdx, int atten, uint8_t sa
     samples = constrain(samples, 24, 64);
     memset(sample, 0, sizeof(*sample));
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
     analogReadResolution(12);
     analogSetPinAttenuation(hardware_pin(voltageSources[sourceIdx].hardwarePin), (adc_attenuation_t)getSamplingAttenuation(atten));
 #endif

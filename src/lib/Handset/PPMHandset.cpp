@@ -1,6 +1,6 @@
 #include "targets.h"
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_TX)
+#if defined(PLATFORM_ESP32) && defined(TARGET_TX) && !defined(PLATFORM_ESP32_C2)
 
 #include "PPMHandset.h"
 #include "OTA.h"

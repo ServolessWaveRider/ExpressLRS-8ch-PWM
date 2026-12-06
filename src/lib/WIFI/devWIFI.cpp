@@ -26,12 +26,17 @@
 
 #include <ESPAsyncWebServer.h>
 
-#include "common.h"
+#include "elrs_common.h"
 #include "rxtx_intf.h"
 #include "POWERMGNT.h"
 #include "FHSS.h"
 #include "hwTimer.h"
 #include "logging.h"
+
+// IDF 5.x 把 SPI_FLASH_SEC_SIZE 改名为 SPI_FLASH_SECTOR_SIZE，这里补一个兼容定义
+#ifndef SPI_FLASH_SEC_SIZE
+#define SPI_FLASH_SEC_SIZE 0x1000
+#endif
 #include "options.h"
 #include "helpers.h"
 #include "devButton.h"

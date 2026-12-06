@@ -2,10 +2,12 @@
 #if defined(TARGET_RX)
 
 #include "device.h"
-#include "common.h"
+#include "elrs_common.h"
 
 #if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 #include "DShotRMT.h"
+#endif
 #endif
 
 extern device_t ServoOut_device;

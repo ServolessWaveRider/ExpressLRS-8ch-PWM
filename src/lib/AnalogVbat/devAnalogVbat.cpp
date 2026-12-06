@@ -47,7 +47,8 @@ static const voltageSource_t voltageSources[VOLTAGE_SOURCE_COUNT] = {
 #endif
 };
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
+// IDF 5.x（C2 走的这套）已移除 esp_adc_cal；C2 先退回未校准读数
 #include "esp_adc_cal.h"
 static esp_adc_cal_characteristics_t *voltageAdcUnitCharacterics[VOLTAGE_SOURCE_COUNT];
 #endif
@@ -92,7 +93,7 @@ static int32_t adcToMilliVolts(uint8_t sourceIdx, uint32_t adc)
 static uint32_t readSmoothedAdc(uint8_t sourceIdx)
 {
     uint32_t adc = voltageSmooth[sourceIdx].calc();
-#if defined(PLATFORM_ESP32) && !defined(DEBUG_VBAT_ADC)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2) && !defined(DEBUG_VBAT_ADC)
     if (voltageAdcUnitCharacterics[sourceIdx])
         adc = esp_adc_cal_raw_to_voltage(adc, voltageAdcUnitCharacterics[sourceIdx]);
 #endif
@@ -127,9 +128,13 @@ static int start()
 
         // if the configured value is higher than the max item (11dB, it indicates to use cal_characterize)
         bool useCal = atten > ADC_11db;
+#if defined(PLATFORM_ESP32_C2)
+        useCal = false; // C2 无 esp_adc_cal，走未校准路径
+#endif
         if (useCal)
             atten -= (ADC_11db + 1);
 
+#if !defined(PLATFORM_ESP32_C2)
         if (useCal)
         {
             voltageAdcUnitCharacterics[sourceIdx] = new esp_adc_cal_characteristics_t();
@@ -138,6 +143,7 @@ static int start()
             adc_unit_t unit = (channel > (SOC_ADC_MAX_CHANNEL_NUM - 1)) ? ADC_UNIT_2 : ADC_UNIT_1;
             esp_adc_cal_characterize(unit, (adc_atten_t)atten, ADC_WIDTH_BIT_12, 3300, voltageAdcUnitCharacterics[sourceIdx]);
         }
+#endif
 
         analogSetPinAttenuation(hardware_pin(voltageSources[sourceIdx].hardwarePin), (adc_attenuation_t)atten);
     }

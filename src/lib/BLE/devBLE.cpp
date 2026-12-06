@@ -1,6 +1,7 @@
 #include "devBLE.h"
 
-#if defined(PLATFORM_ESP32)
+// C2 没有蓝牙，BleGamepad 也不支持该芯片
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 
 #include "handset.h"
 #include "crsf_protocol.h"

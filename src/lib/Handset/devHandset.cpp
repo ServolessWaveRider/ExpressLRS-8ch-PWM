@@ -20,7 +20,12 @@ static bool initialize()
 #if defined(PLATFORM_ESP32)
     if (GPIO_PIN_RCSIGNAL_RX == GPIO_PIN_RCSIGNAL_TX)
     {
+#if defined(PLATFORM_ESP32_C2)
+        // C2 无 RMT，跳过 PPM/CRSF 自动识别，直接按 CRSF 处理
+        handset = new CRSFHandset();
+#else
         handset = new AutoDetect();
+#endif
         return true;
     }
 #endif

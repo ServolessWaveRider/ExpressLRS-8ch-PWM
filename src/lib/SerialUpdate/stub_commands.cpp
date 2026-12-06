@@ -6,7 +6,7 @@
 
 #include "targets.h"
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_RX)
+#if defined(PLATFORM_ESP32) && defined(TARGET_RX) && !defined(PLATFORM_ESP32_C2)
 
 #include "soc_support.h"
 #include "stub_commands.h"

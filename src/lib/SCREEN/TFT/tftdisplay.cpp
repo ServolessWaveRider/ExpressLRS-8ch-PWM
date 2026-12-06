@@ -1,4 +1,4 @@
-#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
 
 #include <Arduino_GFX_Library.h>
 #include "Pragma_Sans36pt7b.h"
@@ -8,12 +8,15 @@
 #include "tftdisplay.h"
 
 #include "OTA.h"
-#include "common.h"
+#include "elrs_common.h"
 #include "logging.h"
 #include "logos.h"
 #include "options.h"
 
 #include "WiFi.h"
+
+// C2 没有屏幕，也没有 U8g2/GFX 这两个库：整文件不编译
+#if !defined(PLATFORM_ESP32_C2)
 extern WiFiMode_t wifiMode;
 
 const uint16_t *main_menu_icons[] = {
@@ -444,3 +447,5 @@ void TFTDisplay::displayLinkstats()
 }
 
 #endif
+
+#endif  // !PLATFORM_ESP32_C2

@@ -1,7 +1,7 @@
 #include "targets.h"
 #include "devThermal.h"
 
-#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
 #include "config.h"
 #include "logging.h"
 
@@ -190,7 +190,7 @@ uint16_t getCurrentRPM()
     return currentRPM;
 }
 
-#if !defined(PLATFORM_ESP32_C3)
+#if !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
 static void timeoutTacho()
 {
     if (GPIO_PIN_FAN_TACHO != UNDEF_PIN)
@@ -209,7 +209,7 @@ static int start()
         ledcAttachPin(GPIO_PIN_FAN_PWM, fanChannel);
         ledcWrite(fanChannel, 0);
     }
-#if !defined(PLATFORM_ESP32_C3)
+#if !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
     if (GPIO_PIN_FAN_TACHO != UNDEF_PIN)
     {
         init_rpm_counter(GPIO_PIN_FAN_TACHO);
@@ -240,7 +240,7 @@ static int timeout()
 {
     timeoutThermal();
     timeoutFan();
-#if !defined(PLATFORM_ESP32_C3)
+#if !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
     timeoutTacho();
 #endif
     return THERMAL_DURATION;

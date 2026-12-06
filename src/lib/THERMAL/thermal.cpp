@@ -1,7 +1,7 @@
 #include "thermal.h"
 #include "logging.h"
 
-#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
 #include "lm75a.h"
 LM75A lm75a;
 #if defined(PLATFORM_ESP32_S3)

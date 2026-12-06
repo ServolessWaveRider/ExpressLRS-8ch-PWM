@@ -81,6 +81,18 @@ bool SX1280Driver::Begin()
 
     uint16_t firmwareRev = (((hal.ReadRegister(REG_LR_FIRMWARE_VERSION_MSB, SX12XX_Radio_1)) << 8) | (hal.ReadRegister(REG_LR_FIRMWARE_VERSION_MSB + 1, SX12XX_Radio_1)));
     DBGLN("Read Vers sx1280 #1: %d", firmwareRev);
+#if defined(PLATFORM_ESP32_C2) && defined(C2_SPI_SELFCHECK)
+    // 自检：连续读同一个寄存器，若值不稳定说明 SPI 传输/时序有问题
+    {
+        DBGLN("C2 SPI selfcheck:");
+        for (int i = 0; i < 5; i++)
+        {
+            uint16_t v = (hal.ReadRegister(REG_LR_FIRMWARE_VERSION_MSB, SX12XX_Radio_1) << 8)
+                       | hal.ReadRegister(REG_LR_FIRMWARE_VERSION_MSB + 1, SX12XX_Radio_1);
+            DBGLN("  read %d = %d", i, v);
+        }
+    }
+#endif
     if ((firmwareRev == 0) || (firmwareRev == 65535))
     {
         // SPI communication failed, just return without configuration

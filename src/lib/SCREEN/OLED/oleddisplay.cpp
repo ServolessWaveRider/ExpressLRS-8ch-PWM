@@ -1,4 +1,4 @@
-#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
 
 #include <U8g2lib.h> // Needed for the OLED drivers, this is a arduino package. It is maintained by platformIO
 
@@ -6,11 +6,14 @@
 
 #include "OTA.h"
 #include "XBMStrings.h" // Contains all the ELRS logos and animations for the UI
-#include "common.h"
+#include "elrs_common.h"
 #include "logging.h"
 #include "options.h"
 
 #include "WiFi.h"
+
+// C2 没有屏幕，也没有 U8g2/GFX 这两个库：整文件不编译
+#if !defined(PLATFORM_ESP32_C2)
 extern WiFiMode_t wifiMode;
 
 // OLED specific header files.
@@ -352,3 +355,5 @@ static void helperDrawImage(menu_item_t menu)
 }
 
 #endif
+
+#endif  // !PLATFORM_ESP32_C2

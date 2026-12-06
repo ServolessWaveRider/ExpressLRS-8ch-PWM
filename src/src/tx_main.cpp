@@ -1,5 +1,10 @@
 #include "rxtx_common.h"
 
+#if defined(PLATFORM_ESP32)
+// IDF 5.x 把 esp_read_mac/ESP_MAC_WIFI_STA 挪到了 esp_mac.h
+#include <esp_mac.h>
+#endif
+
 #include "CRSFHandset.h"
 #include "CRSFParameters.h"
 #include "dynpower.h"
@@ -16,9 +21,11 @@
 #include "devButton.h"
 #include "devVTX.h"
 #if defined(PLATFORM_ESP32)
+#if !defined(PLATFORM_ESP32_C2)
 #include "devBLE.h"
+#endif
 #include "devBackpack.h"
-#if !defined(PLATFORM_ESP32_C3)
+#if !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
 #include "devScreen.h"
 #include "devGsensor.h"
 #include "devThermal.h"
@@ -105,12 +112,18 @@ device_affinity_t ui_devices[] = {
   {&RGB_device, 0},
   {&TXLUA_device, 1},
   {&ADC_device, 1},
+#if !defined(PLATFORM_ESP32_C2)
+  // C2 没有可用的 WiFi：esp_wifi_start 会在 PHY 校准里跳飞，必须把 WiFi 和
+  // 依赖 ESP-NOW 的 Backpack 一并排除（RX 侧同样是这个结论）。
   {&WIFI_device, 0},
+#endif
   {&Button_device, 0},
 #if defined(PLATFORM_ESP32)
+#if !defined(PLATFORM_ESP32_C2)
   {&BLE_device, 0},
   {&Backpack_device, 0},
-#if !defined(PLATFORM_ESP32_C3)
+#endif
+#if !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
   {&Screen_device, 0},
   {&Gsensor_device, 0},
   {&Thermal_device, 0},
@@ -509,8 +522,16 @@ void SetRFLinkRate(uint8_t index) // Set speed of RF link
   rfModeLastChangedMS = millis();
 }
 
+#if defined(C2_TX_DIAG)
+volatile uint32_t C2TxSendCount = 0;
+volatile uint32_t C2TxTimerTicks = 0;
+#endif
+
 void ICACHE_RAM_ATTR SendRCdataToRF()
 {
+#if defined(C2_TX_DIAG)
+  C2TxSendCount++;
+#endif
   // Do not send a stale channels packet to the RX if one has not been received from the handset
   // *Do* send data if a packet has never been received from handset and the timer is running
   // this is the case when bench testing and TXing without a handset
@@ -659,6 +680,9 @@ void ICACHE_RAM_ATTR nonceAdvance()
  */
 void ICACHE_RAM_ATTR timerCallback()
 {
+#if defined(C2_TX_DIAG)
+  C2TxTimerTicks++;
+#endif
   /* If we are busy writing to EEPROM (committing config changes) then we just advance the nonces, i.e. no SPI traffic */
   if (commitInProgress)
   {
@@ -1230,7 +1254,7 @@ static void setupSerial()
   // Because we have ARDUINO_USB_MODE enabled, we use USBSerial as the USB device.
   USBSerial.begin(firmwareOptions.uart_baud);
   TxUSB = &USBSerial;
-#elif defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3)
+#elif defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
   if (GPIO_PIN_DEBUG_RX == U0RXD_GPIO_NUM && GPIO_PIN_DEBUG_TX == U0TXD_GPIO_NUM)
   {
     // The backpack or Airport is already assigned on UART0 (pins 3, 1)
@@ -1405,6 +1429,12 @@ void setup()
 
     config.Load(); // Load the stored values from eeprom
 
+#if defined(BENCH_RATE_INDEX)
+  // 台架判决实验：强制指定 air rate（1=FLRC500, 6=LoRa250, 9=LoRa50 ...）
+  config.SetRate(BENCH_RATE_INDEX);
+  DBGLN("BENCH: forced rate index %d", BENCH_RATE_INDEX);
+#endif
+
     Radio.currFreq = FHSSgetInitialFreq(); //set frequency first or an error will occur!!!
     #if defined(RADIO_SX127X)
     //Radio.currSyncWord = UID[3];
@@ -1476,6 +1506,23 @@ void setup()
 void loop()
 {
   uint32_t now = millis();
+
+#if defined(C2_TX_DIAG)
+  {
+    static uint32_t last = 0, lastSend = 0, lastTicks = 0;
+    if (now - last >= 1000)
+    {
+      last = now;
+      uint32_t s1 = C2TxSendCount, t1 = C2TxTimerTicks;
+      DBGLN("C2TX diag: send/s=%u timer/s=%u conn=%d rcAge=%u",
+            (unsigned)(s1 - lastSend), (unsigned)(t1 - lastTicks),
+            (int)connectionState,
+            (unsigned)(micros() - handset->GetRCdataLastRecv()));
+      lastSend = s1;
+      lastTicks = t1;
+    }
+  }
+#endif
 
   HandleUARTout(); // Only used for non-CRSF output
 

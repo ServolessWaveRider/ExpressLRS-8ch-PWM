@@ -6,7 +6,7 @@
  * SPDX-FileContributor: 2016-2022 Espressif Systems (Shanghai) CO LTD
  */
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_RX)
+#if defined(PLATFORM_ESP32) && defined(TARGET_RX) && !defined(PLATFORM_ESP32_C2)
 
 #include "stub_write_flash.h"
 #include "rom/miniz.h"

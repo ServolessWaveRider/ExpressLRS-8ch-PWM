@@ -1,6 +1,9 @@
 #include "targets.h"
+#include "esp32rgb.h"  // 类声明必须在 C2 的空实现之前可见
 
-#if defined(PLATFORM_ESP32)
+// C2 没有 I2S 外设，整份 I2S+DMA 驱动无法编译；改为空实现，
+// 保持 devRGB 的接口不变（本板 LED 是 GPIO7 单色灯，不会实例化 WS2812）
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 
 #include <cstring>
 #include "freertos/task.h"
@@ -131,5 +134,15 @@ void ESP32LedDriverRGB::SetPixelColor(const int indexPixel, const RgbColor color
         }
     }
 }
+
+#else // PLATFORM_ESP32_C2：无 I2S，提供空实现以保证链接
+
+ESP32LedDriver::ESP32LedDriver(const int count, const int pin) : num_leds(count), gpio_pin(pin) {}
+ESP32LedDriver::~ESP32LedDriver() {}
+void ESP32LedDriver::Begin() const {}
+void ESP32LedDriver::Show() const {}
+void ESP32LedDriver::ClearTo(const RgbColor color, const int first, const int last) {}
+void ESP32LedDriverGRB::SetPixelColor(const int indexPixel, const RgbColor color) {}
+void ESP32LedDriverRGB::SetPixelColor(const int indexPixel, const RgbColor color) {}
 
 #endif

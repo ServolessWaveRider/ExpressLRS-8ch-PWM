@@ -8,7 +8,7 @@
 #include "logging.h"
 #include "rxtx_intf.h"
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 #include <driver/periph_ctrl.h>
 #endif
 
@@ -17,7 +17,7 @@ static pwm_channel_t pwmChannels[PWM_MAX_CHANNELS];
 static uint16_t pwmChannelValues[PWM_MAX_CHANNELS];
 static bool initialized = false;
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 static DShotRMT *dshotInstances[PWM_MAX_CHANNELS] = {nullptr};
 const uint8_t RMT_MAX_CHANNELS = 8;
 #endif
@@ -61,7 +61,7 @@ uint16_t servoOutputModeToFrequency(eServoOutputMode mode)
 
 static void servoWriteDshot(eServoOutputMode chMode, uint8_t ch, uint16_t us)
 {
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
     // DBGLN("Writing DShot output: us: %u, ch: %d", us, ch);
     if (dshotInstances[ch] == nullptr)
         return;
@@ -243,7 +243,7 @@ static bool initialize()
         return false;
     }
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
     uint8_t rmtCH = 0;
 #endif
     for (int ch = 0; ch < GPIO_PIN_PWM_OUTPUTS_COUNT; ++ch)
@@ -264,9 +264,10 @@ static bool initialize()
         {
             pin = UNDEF_PIN;
         }
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
         else if (mode == somDShot || mode == somDShot3D)
         {
+#if !defined(PLATFORM_ESP32_C2)
             if (rmtCH < RMT_MAX_CHANNELS)
             {
                 auto gpio = (gpio_num_t)pin;
@@ -277,6 +278,7 @@ static bool initialize()
                 dshotInstances[ch] = new DShotRMT(gpio, rmtChannel); // Initialize the DShotRMT instance
                 rmtCH++;
             }
+#endif
             pin = UNDEF_PIN;
         }
 #endif
@@ -312,7 +314,7 @@ static int event()
                 PWM.release(pwmChannels[ch]);
                 pwmChannels[ch] = -1;
             }
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
             if (dshotInstances[ch] != nullptr)
             {
                 delete dshotInstances[ch];
@@ -340,7 +342,7 @@ static int event()
             {
                 pwmChannels[ch] = PWM.allocate(servoPins[ch], frequency);
             }
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
             else if ((eServoOutputMode)chConfig->val.mode == somDShot || (eServoOutputMode)chConfig->val.mode == somDShot3D)
             {
                 dshotInstances[ch]->begin(DSHOT300, false); // Set DShot protocol and bidirectional DShot bool
@@ -358,13 +360,15 @@ static int timeout()
     return connectionState == disconnected ? DISCONNECTED_UPDATE_MS : DURATION_IMMEDIATELY;
 }
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 // High priority constructor function to reset the hardware modules used for PWM/DShot output.
 // Restarts can leave PWM/RMT peripherals running; so reset them early in the app start process.
 __attribute__((constructor(101))) void resetEsp32PwmDevices()
 {
     periph_module_reset(PERIPH_LEDC_MODULE);
+#if !defined(PLATFORM_ESP32_C2)
     periph_module_reset(PERIPH_RMT_MODULE);
+#endif
 #if SOC_MCPWM_SUPPORTED
     periph_module_reset(PERIPH_PWM0_MODULE);
 #if SOC_MCPWM_GROUPS > 1

@@ -1,4 +1,4 @@
-#if defined(TARGET_RX) && defined(PLATFORM_ESP32)
+#if defined(TARGET_RX) && defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 //
 // Name:		DShotRMT.cpp
 // Created: 	20.03.2021 00:49:15

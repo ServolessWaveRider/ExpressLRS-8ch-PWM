@@ -7,7 +7,7 @@
 
 #include "CRSFRouter.h"
 #include "rx-serial/SerialScorpion_TLM.h"
-#include "common.h"
+#include "elrs_common.h"
 
 CRSFRouter crsfRouter;
 bool crsfBatterySensorDetected = false;

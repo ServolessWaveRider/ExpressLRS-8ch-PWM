@@ -1,3 +1,5 @@
+// C2 没有屏幕（也就没有 U8g2/GFX/热敏/五向键），这些 UI 源文件整文件不编译
+#if !defined(PLATFORM_ESP32_C2)
 #include "display.h"
 #include "helpers.h"
 
@@ -319,3 +321,5 @@ const char *Display::getValue(menu_item_t menu, uint8_t value_index)
         return nullptr;
     }
 }
+
+#endif  // !PLATFORM_ESP32_C2

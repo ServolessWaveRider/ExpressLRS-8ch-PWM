@@ -1,6 +1,13 @@
 #if defined(TARGET_TX)
 #include "CRSFHandset.h"
 
+#if defined(PLATFORM_ESP32_C2)
+// C2 是 RISC-V，没有 Xtensa 的 gpio_matrix_in/out；用 ROM 的 GPIO 矩阵接口等价替换
+#include "esp_rom_gpio.h"
+#define gpio_matrix_in(pin, sig, inv)       esp_rom_gpio_connect_in_signal(pin, sig, inv)
+#define gpio_matrix_out(pin, sig, oen, inv) esp_rom_gpio_connect_out_signal(pin, sig, oen, inv)
+#endif
+
 #include "CRSFEndpoint.h"
 #include "CRSFRouter.h"
 #include "FIFO.h"
@@ -49,6 +56,12 @@ static constexpr int UARTwdtInterval = 1000;
 void CRSFHandset::Begin()
 {
     DBGLN("About to start CRSF task...");
+
+#if defined(PLATFORM_ESP32_C2)
+    // 默认 5.25M 是 EdgeTX 内部速率，USB 串口桥（CH340 等）跑不了这个波特率。
+    // C2 台架上把起始速率钉到 400k，配合 PC 侧的 CRSF 注入器使用。
+    UARTrequestedBaud = 400000;
+#endif
 
     addDevice(CRSF_ADDRESS_ELRS_LUA);
     addDevice(CRSF_ADDRESS_RADIO_TRANSMITTER);
@@ -262,6 +275,18 @@ void CRSFHandset::handleInput()
     // Add new data, and then discard bytes until we start with header byte
     auto toRead = std::min(Port.available(), CRSF_MAX_PACKET_LEN - SerialInPacketPtr);
     SerialInPacketPtr += Port.readBytes(&inBuffer[SerialInPacketPtr], toRead);
+#if defined(PLATFORM_ESP32_C2) && defined(DEBUG_LOG)
+    if (toRead)
+    {
+        static uint32_t dbgN = 0;
+        if (dbgN < 8)
+        {
+            DBGLN("C2 RX[%u]: %02X %02X %02X %02X %02X", (unsigned)toRead,
+                  inBuffer[0], inBuffer[1], inBuffer[2], inBuffer[3], inBuffer[4]);
+            dbgN++;
+        }
+    }
+#endif
     alignBufferToSync(0);
 
     // Make sure we have at least a packet header and a length byte
@@ -442,7 +467,7 @@ void ICACHE_RAM_ATTR CRSFHandset::adjustMaxPacketSize()
     DBGLN("Adjusted max packet size %u-%u", maxPacketBytes, maxPeriodBytes);
 }
 
-#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3) || defined(PLATFORM_ESP32_C2)
 uint32_t CRSFHandset::autobaud()
 {
     static enum { INIT, MEASURED, INVERTED } state;

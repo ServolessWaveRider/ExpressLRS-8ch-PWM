@@ -1,6 +1,8 @@
 #include "targets.h"
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_TX)
+// C2 没有 RMT 外设，输入自动识别（PPM/CRSF 探测）无法实现，
+// 由 devHandset 直接使用 CRSFHandset。
+#if defined(PLATFORM_ESP32) && defined(TARGET_TX) && !defined(PLATFORM_ESP32_C2)
 
 #include "AutoDetect.h"
 #include "CRSFHandset.h"

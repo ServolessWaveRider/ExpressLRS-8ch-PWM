@@ -3,7 +3,7 @@
 #if defined(TARGET_RX) || defined(UNIT_TEST)
 
 #include "CRSFRouter.h"
-#include "common.h"
+#include "elrs_common.h"
 #include "crsf_protocol.h"
 
 #include <cstring>

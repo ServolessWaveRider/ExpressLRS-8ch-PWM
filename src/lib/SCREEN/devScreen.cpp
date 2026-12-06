@@ -1,10 +1,12 @@
+// C2 没有屏幕（也就没有 U8g2/GFX/热敏/五向键），这些 UI 源文件整文件不编译
+#if !defined(PLATFORM_ESP32_C2)
 #include "targets.h"
 
 #if defined(PLATFORM_ESP32)  && !defined(PLATFORM_ESP32_C3)
 
 #include "devScreen.h"
 
-#include "common.h"
+#include "elrs_common.h"
 #include "logging.h"
 
 #include "OLED/oleddisplay.h"
@@ -184,3 +186,5 @@ device_t Screen_device = {
     .subscribe = EVENT_CONNECTION_CHANGED | EVENT_ARM_FLAG_CHANGED
 };
 #endif
+
+#endif  // !PLATFORM_ESP32_C2

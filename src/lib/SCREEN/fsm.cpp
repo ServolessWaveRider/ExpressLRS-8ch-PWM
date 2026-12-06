@@ -1,3 +1,5 @@
+// C2 没有屏幕（也就没有 U8g2/GFX/热敏/五向键），这些 UI 源文件整文件不编译
+#if !defined(PLATFORM_ESP32_C2)
 #include "fsm.h"
 
 FiniteStateMachine::FiniteStateMachine(fsm_state_entry_t const *fsm) : root_fsm(fsm)
@@ -152,3 +154,5 @@ void FiniteStateMachine::handleEvent(uint32_t now, fsm_event_t event)
         }
     }
 }
+
+#endif  // !PLATFORM_ESP32_C2

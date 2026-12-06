@@ -2,7 +2,8 @@
 
 #if defined(TARGET_RX) && defined(PLATFORM_ESP32)
 #include "devVTXSPI.h"
-#include "common.h"
+#include <soc/soc_caps.h>
+#include "elrs_common.h"
 #include "helpers.h"
 #include "hwTimer.h"
 #include "logging.h"
@@ -165,7 +166,9 @@ static void setPWM()
 #elif defined(PLATFORM_ESP32)
     if (GPIO_PIN_RF_AMP_PWM == 25 || GPIO_PIN_RF_AMP_PWM == 26)
     {
+#if SOC_DAC_SUPPORTED
         dacWrite(GPIO_PIN_RF_AMP_PWM, vtxSPIPWM >> 4);
+#endif
     }
     else
     {

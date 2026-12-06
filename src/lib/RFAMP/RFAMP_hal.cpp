@@ -3,6 +3,11 @@
 #include "RFAMP_hal.h"
 #include "logging.h"
 
+#if defined(PLATFORM_ESP32)
+// C2/C3 的 GPIO 是 25 位 out_w1ts/out_w1tc 结构体，需要显式引入寄存器定义
+#include <soc/gpio_struct.h>
+#endif
+
 RFAMP_hal *RFAMP_hal::instance = nullptr;
 
 RFAMP_hal::RFAMP_hal()
@@ -76,6 +81,15 @@ void RFAMP_hal::init()
         digitalWrite(GPIO_PIN_RX_ENABLE, LOW);
     }
 
+#if defined(PLATFORM_ESP32_C2) && defined(C2_PA_ALWAYS_ON)
+    // 诊断用：把 PA 使能钉死在有效电平，用来区分"PA 通路坏了"和"ISR 里没拉开"
+    if (GPIO_PIN_TX_ENABLE != UNDEF_PIN)
+    {
+        DBGLN("C2 diag: TX_EN forced HIGH (%d)", GPIO_PIN_TX_ENABLE);
+        digitalWrite(GPIO_PIN_TX_ENABLE, HIGH);
+    }
+#endif
+
     if (GPIO_PIN_TX_ENABLE_2 != UNDEF_PIN)
     {
         DBGLN("Use TX_2 pin: %d", GPIO_PIN_TX_ENABLE_2);
@@ -93,7 +107,7 @@ void RFAMP_hal::init()
 
 void ICACHE_RAM_ATTR RFAMP_hal::TXenable(SX12XX_Radio_Number_t radioNumber)
 {
-#if defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_C3) || defined(PLATFORM_ESP32_C2)
     if (radioNumber == SX12XX_Radio_All)
     {
         GPIO.out_w1ts.out_w1ts = tx_all_enable_set_bits;
@@ -163,7 +177,7 @@ void ICACHE_RAM_ATTR RFAMP_hal::TXenable(SX12XX_Radio_Number_t radioNumber)
 
 void ICACHE_RAM_ATTR RFAMP_hal::RXenable()
 {
-#if defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_C3) || defined(PLATFORM_ESP32_C2)
     GPIO.out_w1ts.out_w1ts = rx_enable_set_bits;
     GPIO.out_w1tc.out_w1tc = rx_enable_clr_bits;
 #elif defined(PLATFORM_ESP32)
@@ -195,7 +209,7 @@ void ICACHE_RAM_ATTR RFAMP_hal::RXenable()
 
 void ICACHE_RAM_ATTR RFAMP_hal::TXRXdisable()
 {
-#if defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_C3) || defined(PLATFORM_ESP32_C2)
     GPIO.out_w1tc.out_w1tc = txrx_disable_clr_bits;
 #elif defined(PLATFORM_ESP32)
     GPIO.out_w1tc = txrx_disable_clr_bits;

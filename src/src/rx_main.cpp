@@ -2,6 +2,24 @@
 #include "LowPassFilter.h"
 #include "rxtx_common.h"
 
+// 临时：静态构造阶段打点（构造器在 app_main 之前执行）
+#if defined(PLATFORM_ESP32_C2)
+#include "esp_rom_sys.h"
+__attribute__((constructor(100))) void c2_ctor_trace()
+{
+    esp_rom_printf("[C2] static ctor reached\n");
+}
+extern "C" void c2_appmain_probe() { esp_rom_printf("[C2] appmain probe\n"); }
+#endif
+
+// 临时 C2 启动诊断：esp_rom_printf 不依赖 Arduino Serial 初始化
+#if defined(PLATFORM_ESP32_C2)
+#include "esp_rom_sys.h"
+#define C2TRACE(x) esp_rom_printf("[C2] %s\n", x)
+#else
+#define C2TRACE(x)
+#endif
+
 #include "crc.h"
 #include "stubborn_sender.h"
 #include "stubborn_receiver.h"
@@ -44,7 +62,9 @@
 #if defined(PLATFORM_ESP8266)
 #include <user_interface.h>
 #elif defined(PLATFORM_ESP32)
+#if !defined(PLATFORM_ESP32_C2)
 #include "devSerialUpdate.h"
+#endif
 #include "devVTXSPI.h"
 #include "devMSPVTX.h"
 #include "devThermal.h"
@@ -78,17 +98,21 @@ device_affinity_t ui_devices[] = {
   {&Serial0_device, 1},
 #if defined(PLATFORM_ESP32)
   {&Serial1_device, 1},
+#if !defined(PLATFORM_ESP32_C2)
   {&SerialUpdate_device, 1},
+#endif
 #endif
   {&LED_device, 0},
   {&RXLUA_device, 0},
   {&RGB_device, 0},
+#if !defined(PLATFORM_ESP32_C2)  // C2 暂不启用 WiFi：PHY 校准与当前 IDF/库组合不匹配
   {&WIFI_device, 0},
+#endif
   {&Button_device, 0},
   {&AnalogVbat_device, 0},
   {&ServoOut_device, 1},
   {&Baro_device, 0}, // must come after AnalogVbat_device to slow updates
-#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
   {&VTxSPI_device, 0},
   {&MSPVTx_device, 0}, // dependency on VTxSPI_device
   {&Thermal_device, 0},
@@ -656,6 +680,10 @@ void ICACHE_RAM_ATTR updatePhaseLock()
     PFDloop.reset();
 }
 
+#if defined(PLATFORM_ESP32_C2) && defined(C2_LINK_DIAG)
+extern volatile uint32_t C2LqIncCount;  // 定义在下方 RXdoneISR 之前
+#endif
+
 void ICACHE_RAM_ATTR HWtimerCallbackTick() // this is 180 out of phase with the other callback, occurs mid-packet reception
 {
     if (ExpressLRS_currAirRate_Modparams->numOfSends == 1)
@@ -671,8 +699,16 @@ void ICACHE_RAM_ATTR HWtimerCallbackTick() // this is 180 out of phase with the 
 
     linkStats.uplink_Link_quality = uplinkLQ;
     // Only advance the LQI period counter if we didn't send Telemetry this period
+#if defined(PLATFORM_ESP32_C2) && defined(C2_LINK_DIAG)
+    if (!alreadyTLMresp)
+    {
+        LQCalc.inc();
+        C2LqIncCount++;
+    }
+#else
     if (!alreadyTLMresp)
         LQCalc.inc();
+#endif
 
     alreadyTLMresp = false;
 }
@@ -1208,8 +1244,17 @@ bool ICACHE_RAM_ATTR ProcessRFPacket(SX12xxDriverCommon::rx_status const status)
     return true;
 }
 
+#if defined(PLATFORM_ESP32_C2) && defined(C2_LINK_DIAG)
+volatile uint32_t C2LqIncCount = 0;    // LQCalc.inc() 次数（应等于每秒包周期数）
+volatile uint32_t C2RxIrqCount = 0;   // DIO1 触发次数
+volatile uint32_t C2RxPktCount = 0;   // 通过 CRC/UID 检查的包数
+#endif
+
 bool ICACHE_RAM_ATTR RXdoneISR(SX12xxDriverCommon::rx_status const status)
 {
+#if defined(PLATFORM_ESP32_C2) && defined(C2_LINK_DIAG)
+    C2RxIrqCount++;
+#endif
     if (LQCalc.currentIsSet() && connectionState == connected)
     {
         return false; // Already received a packet, do not run ProcessRFPacket() again.
@@ -1217,6 +1262,9 @@ bool ICACHE_RAM_ATTR RXdoneISR(SX12xxDriverCommon::rx_status const status)
 
     if (ProcessRFPacket(status))
     {
+#if defined(PLATFORM_ESP32_C2) && defined(C2_LINK_DIAG)
+        C2RxPktCount++;
+#endif
         if (doStartTimer)
         {
             doStartTimer = false;
@@ -1270,6 +1318,15 @@ void DataUlReceiveComplete()
 
 static void setupSerial()
 {
+#if defined(PLATFORM_ESP32_C2) && defined(C2_DIAG_UART0)
+    // 诊断模式：UART0 只吐日志（115200），完全不做 CRSF 输出。
+    // 目的：20S 板没有独立日志口，靠这条路径才能无人值守地把空口数据抓出来。
+    Serial.begin(115200);
+    BackpackOrLogStrm = &Serial;
+    serialIO = new SerialNOOP();
+    return;
+#endif
+
     bool sbusSerialOutput = false;
 	bool sumdSerialOutput = false;
     bool mavlinkSerialOutput = false;
@@ -1361,7 +1418,7 @@ static void setupSerial()
     #if defined(ARDUINO_CORE_INVERT_FIX)
     if(invert == false)
     {
-        uart_set_line_inverse(0, UART_SIGNAL_INV_DISABLE);
+        uart_set_line_inverse((uart_port_t)0, UART_SIGNAL_INV_DISABLE);
     }
     #endif
     // ARDUINO_CORE_INVERT_FIX PT2 end
@@ -1409,7 +1466,13 @@ static void setupSerial()
     }
 
 #if defined(DEBUG_ENABLED)
-#if defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
+#if defined(PLATFORM_ESP32_C2)
+    // 已在 setup() 里决定日志去向（UART1 或空日志），这里不要抢回 UART0（那是 CRSF）
+    if (GPIO_PIN_SERIAL1_TX != UNDEF_PIN)
+    {
+        BackpackOrLogStrm = &Serial1;
+    }
+#elif defined(PLATFORM_ESP32_S3) || defined(PLATFORM_ESP32_C3)
     USBSerial.begin(460800);
     BackpackOrLogStrm = &USBSerial;
 #else
@@ -2006,7 +2069,10 @@ void resetConfigAndReboot()
 
 void setup()
 {
-    if (!options_init())
+    C2TRACE("setup enter");
+    bool optionsOk = options_init();
+#if !defined(PLATFORM_ESP32_C2)
+    if (!optionsOk)
     {
         // In the failure case we set the logging to the null logger so nothing crashes
         // if it decides to log something
@@ -2022,6 +2088,12 @@ void setup()
         setConnectionState(hardwareUndefined);
     }
     else
+#else
+    // C2 上没有可用的 WiFi：PHY 初始化（register_chipv7_phy -> bb_init）在
+    // pioarduino 这套 IDF/libphy 组合下会触发非法指令。纯 RX 正常收发不依赖 PHY，
+    // 这里跳过 WiFi 兜底，无配置时直接按固件默认值继续运行（对频可用 Lua Bind）。
+    (void)optionsOk;
+#endif
     {
 #if defined(PLATFORM_ESP32)
         // arduino-espressif32 HardwareSerial's constructor for UART0 saves and attaches to GPIO 1 and 3, which
@@ -2036,16 +2108,36 @@ void setup()
 
         // pre-initialise serial must be done before anything as some libs write
         // to the serial port and they'll block if the buffer fills
-        #if defined(DEBUG_LOG)
+        #if defined(DEBUG_LOG) && defined(PLATFORM_ESP32_C2)
+        // C2 板子把 UART0(GPIO19/20) 留给 CRSF，日志单独走 UART1(GPIO5/6)，
+        // 这样接第二个 CH340 就能一边看链路一边看日志，互不污染。
+        // 只有焊 12S 低功率模组时 GPIO5/6 才是自由脚；20S/27S 用它们做 TX_EN/RX_EN，
+        // 此时 hardware.json 里没有 serial1_tx，必须退回空日志，绝不能去抢这两个脚。
+        if (GPIO_PIN_SERIAL1_TX != UNDEF_PIN)
+        {
+            Serial1.begin(115200, SERIAL_8N1, GPIO_PIN_SERIAL1_RX, GPIO_PIN_SERIAL1_TX);
+            BackpackOrLogStrm = &Serial1;
+        }
+        else
+        {
+            // 诊断模式：没有独立日志口时，日志临时借用 UART0（115200）。
+            // 这时 CRSF 也在这个口上，两者会打架——仅用于看不到日志的板子做启动排查。
+            Serial.begin(115200);
+            BackpackOrLogStrm = &Serial;
+        }
+        #elif defined(DEBUG_LOG)
         Serial.begin(serialBaud);
         BackpackOrLogStrm = &Serial;
         #else
         BackpackOrLogStrm = new NullStream();
         #endif
 
+        C2TRACE("options ok");
         // Init EEPROM and load config, checking powerup count
         setupConfigAndPocCheck();
+        C2TRACE("config ok");
         setupTarget();
+        C2TRACE("target ok");
         // If serial is not already defined, then see if there is serial pin configured in the PWM configuration
         if (OPT_HAS_SERVO_OUTPUT && GPIO_PIN_RCSIGNAL_RX == UNDEF_PIN && GPIO_PIN_RCSIGNAL_TX == UNDEF_PIN)
         {
@@ -2063,15 +2155,28 @@ void setup()
         crsfRouter.addConnector(&otaConnector);
         setupSerial();
         setupSerial1();
+        C2TRACE("serial ok");
+#if defined(PLATFORM_ESP32_C2) && defined(DEBUG_LOG)
+        // 没有独立日志口时，启动日志借用过 UART0；CRSF 已经在同一个口上跑起来了，
+        // 这里必须立刻闭嘴，否则文本会把 CRSF 二进制帧冲坏。
+#if !defined(C2_DIAG_UART0)
+        if (GPIO_PIN_SERIAL1_TX == UNDEF_PIN)
+        {
+            BackpackOrLogStrm = new NullStream();
+        }
+#endif
+#endif
 
         devicesRegister(ui_devices, ARRAY_SIZE(ui_devices));
         devicesInit();
+        C2TRACE("devices ok");
 
         setupBindingFromConfig();
 
         FHSSrandomiseFHSSsequence(OtaGetUidSeed());
 
         setupRadio();
+        C2TRACE(connectionState == radioFailed ? "radio FAILED" : "radio ok");
 
         if (connectionState != radioFailed)
         {
@@ -2081,6 +2186,7 @@ void setup()
             DataUlReceiver.SetDataToReceive(DataUlBuffer, ELRS_DATA_UL_BUFFER);
             Radio.RXnb();
             hwTimer::init(HWtimerCallbackTick, HWtimerCallbackTock);
+            C2TRACE("timer inited");
         }
     }
 
@@ -2116,6 +2222,31 @@ void loop()
 
     CheckConfigChangePending();
     executeDeferredFunction(micros());
+
+#if defined(PLATFORM_ESP32_C2) && defined(C2_LINK_DIAG)
+    // 链路诊断：每秒一行，看空口到底听到了什么
+    {
+        static uint32_t lastDiag = 0;
+        if (now - lastDiag >= 1000)
+        {
+            lastDiag = now;
+            static uint32_t lastIrq = 0, lastPkt = 0;
+            static uint32_t lastCnt = 0;
+            uint32_t irq = C2RxIrqCount, pkt = C2RxPktCount;
+            DBGLN("C2DIAG conn=%d rate=%u LQ=%u cnt/S=%u RSSI=%d SNR=%d fc=%d fo=%d aged=%u inst=%d irq/s=%u pkt/s=%u",
+                  (int)connectionState, (unsigned)ExpressLRS_currAirRate_Modparams->index,
+                  (unsigned)uplinkLQ, (unsigned)(C2LqIncCount - lastCnt),
+                  (int)linkStats.uplink_RSSI_1, (int)linkStats.uplink_SNR,
+                  (int)FreqCorrection, (int)hwTimer::getFreqOffset(),
+                  (unsigned)(now - LastValidPacket),
+                  (int)Radio.GetRssiInst(SX12XX_Radio_1),
+                  (unsigned)(irq - lastIrq), (unsigned)(pkt - lastPkt));
+            lastIrq = irq;
+            lastPkt = pkt;
+            lastCnt = C2LqIncCount;
+        }
+    }
+#endif
 
     if (connectionState > MODE_STATES)
     {
