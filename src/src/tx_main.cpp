@@ -113,8 +113,8 @@ device_affinity_t ui_devices[] = {
   {&TXLUA_device, 1},
   {&ADC_device, 1},
 #if !defined(PLATFORM_ESP32_C2)
-  // C2 没有可用的 WiFi：esp_wifi_start 会在 PHY 校准里跳飞，必须把 WiFi 和
-  // 依赖 ESP-NOW 的 Backpack 一并排除（RX 侧同样是这个结论）。
+  // 当前 DIY 验证板在 WiFi PHY 上电时复位；台架 TX 不注册 WiFi，
+  // 也不注册依赖 ESP-NOW 的 Backpack。RX 的 SX1280 链路不使用该 PHY。
   {&WIFI_device, 0},
 #endif
   {&Button_device, 0},

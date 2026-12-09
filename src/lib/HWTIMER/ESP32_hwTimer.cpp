@@ -47,7 +47,7 @@ static inline void ICACHE_RAM_ATTR setAlarmTicks(uint32_t ticks)
 }
 #define HWTIMER_SET_ALARM(ticks) setAlarmTicks(ticks)
 #else
-#define HWTIMER_SET_ALARM(ticks) timerAlarm(timer, (ticks), true, 0)
+#define HWTIMER_SET_ALARM(ticks) timerAlarmWrite(timer, (ticks), true)
 #endif
 
 void ICACHE_RAM_ATTR hwTimer::init(void (*callbackTick)(), void (*callbackTock)())
@@ -57,14 +57,17 @@ void ICACHE_RAM_ATTR hwTimer::init(void (*callbackTick)(), void (*callbackTock)(
     {
         hwTimer::callbackTick = callbackTick;
         hwTimer::callbackTock = callbackTock;
+#if defined(PLATFORM_ESP32_C2)
         timer = timerBegin(1000000 * HWTIMER_TICKS_PER_US);
         timerAttachInterrupt(timer, hwTimer::callback);
-#if defined(PLATFORM_ESP32_C2)
         // 自动重装与 alarm 使能只在任务上下文设置这一次；之后的周期/相位调整
         // 全部由 ISR 直接写寄存器完成（见文件头说明）。
         timerAlarm(timer, (uint64_t)HWtimerInterval, true, 0);
         timer_ll_enable_auto_reload(&TIMERG0, C2_TIMER_IDX, true);
         timer_ll_enable_alarm(&TIMERG0, C2_TIMER_IDX, true);
+#else
+        timer = timerBegin(0, (APB_CLK_FREQ / 1000000 / HWTIMER_TICKS_PER_US), true);
+        timerAttachInterrupt(timer, hwTimer::callback, true);
 #endif
         DBGLN("hwTimer Init");
     }
@@ -75,7 +78,11 @@ void ICACHE_RAM_ATTR hwTimer::stop()
     if (timer && running)
     {
         running = false;
+#if defined(PLATFORM_ESP32_C2)
         timerStop(timer);
+#else
+        timerAlarmDisable(timer);
+#endif
         DBGLN("hwTimer stop");
     }
 }
@@ -99,11 +106,15 @@ void ICACHE_RAM_ATTR hwTimer::resume()
 #if defined(PLATFORM_ESP32_C2)
         setAlarmTicks(1);   // 1 tick = 立即到点（计数器早已超过 1）
 #else
-        timerAlarm(timer, 0 * HWTIMER_TICKS_PER_US, true, 0);
+        timerAlarmWrite(timer, 0 * HWTIMER_TICKS_PER_US, true);
 #endif
 #endif
         running = true;
+#if defined(PLATFORM_ESP32_C2)
         timerStart(timer);
+#else
+        timerAlarmEnable(timer);
+#endif
         DBGLN("hwTimer resume");
     }
 }

@@ -2,19 +2,14 @@
 #include "LowPassFilter.h"
 #include "rxtx_common.h"
 
-// 临时：静态构造阶段打点（构造器在 app_main 之前执行）
-#if defined(PLATFORM_ESP32_C2)
+// C2 启动诊断默认关闭，避免 ROM 日志污染 UART0 上的 CRSF 二进制流。
+#if defined(PLATFORM_ESP32_C2) && defined(C2_BOOT_DIAG)
 #include "esp_rom_sys.h"
 __attribute__((constructor(100))) void c2_ctor_trace()
 {
     esp_rom_printf("[C2] static ctor reached\n");
 }
 extern "C" void c2_appmain_probe() { esp_rom_printf("[C2] appmain probe\n"); }
-#endif
-
-// 临时 C2 启动诊断：esp_rom_printf 不依赖 Arduino Serial 初始化
-#if defined(PLATFORM_ESP32_C2)
-#include "esp_rom_sys.h"
 #define C2TRACE(x) esp_rom_printf("[C2] %s\n", x)
 #else
 #define C2TRACE(x)
@@ -105,7 +100,7 @@ device_affinity_t ui_devices[] = {
   {&LED_device, 0},
   {&RXLUA_device, 0},
   {&RGB_device, 0},
-#if !defined(PLATFORM_ESP32_C2)  // C2 暂不启用 WiFi：PHY 校准与当前 IDF/库组合不匹配
+#if !defined(PLATFORM_ESP32_C2)  // 验证板 WiFi PHY 上电复位，RF/CRSF 不使用该 PHY
   {&WIFI_device, 0},
 #endif
   {&Button_device, 0},
@@ -2089,9 +2084,9 @@ void setup()
     }
     else
 #else
-    // C2 上没有可用的 WiFi：PHY 初始化（register_chipv7_phy -> bb_init）在
-    // pioarduino 这套 IDF/libphy 组合下会触发非法指令。纯 RX 正常收发不依赖 PHY，
-    // 这里跳过 WiFi 兜底，无配置时直接按固件默认值继续运行（对频可用 Lua Bind）。
+    // 当前验证板在 esp_wifi_start() 的 PHY 上电阶段发生 POWERON/BROWNOUT；
+    // 这与 REV_MIN=100/200 无关。纯 RX 的 SX1280 链路不依赖 WiFi PHY，
+    // 无配置时先按固件默认值运行，对频使用 Lua Bind 或按钮。
     (void)optionsOk;
 #endif
     {

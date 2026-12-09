@@ -101,6 +101,15 @@ static void ledcAttachPinEx(uint8_t pin, uint8_t chan, ledc_timer_t timer)
     }
 }
 
+static void ledcDetachEx(uint8_t pin)
+{
+#if defined(PLATFORM_ESP32_C2)
+    ledcDetach(pin);
+#else
+    ledcDetachPin(pin);
+#endif
+}
+
 pwm_channel_t PWMController::allocate(uint8_t pin, uint32_t frequency)
 {
     // 1. see if we can allocate a MCPWM channel at this frequency
@@ -203,7 +212,7 @@ void PWMController::release(pwm_channel_t channel)
     if (IS_LEDC_CHANNEL(channel))
     {
         auto ch = LEDC_CHANNEL(channel);
-        ledcDetach(ledc_config[ch].pin);
+        ledcDetachEx(ledc_config[ch].pin);
         ledc_config[ch].pin = -1;
         ledc_config[ch].resolution_bits = 0;
         ledc_config[ch].interval = 0;
@@ -241,7 +250,7 @@ static void setLedcMapped(pwm_channel_t channel, bool active, uint32_t raw)
     {
         if (ledc_config[ch].attached)
         {
-            ledcDetach(ledc_config[ch].pin);
+            ledcDetachEx(ledc_config[ch].pin);
             ledc_config[ch].attached = false;
         }
     }
