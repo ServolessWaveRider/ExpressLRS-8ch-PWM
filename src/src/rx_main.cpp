@@ -57,9 +57,7 @@ extern "C" void c2_appmain_probe() { esp_rom_printf("[C2] appmain probe\n"); }
 #if defined(PLATFORM_ESP8266)
 #include <user_interface.h>
 #elif defined(PLATFORM_ESP32)
-#if !defined(PLATFORM_ESP32_C2)
 #include "devSerialUpdate.h"
-#endif
 #include "devVTXSPI.h"
 #include "devMSPVTX.h"
 #include "devThermal.h"
@@ -93,9 +91,7 @@ device_affinity_t ui_devices[] = {
   {&Serial0_device, 1},
 #if defined(PLATFORM_ESP32)
   {&Serial1_device, 1},
-#if !defined(PLATFORM_ESP32_C2)
   {&SerialUpdate_device, 1},
-#endif
 #endif
   {&LED_device, 0},
   {&RXLUA_device, 0},

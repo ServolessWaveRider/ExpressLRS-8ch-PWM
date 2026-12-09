@@ -1,6 +1,6 @@
 #include "targets.h"
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_RX) && !defined(PLATFORM_ESP32_C2)
+#if defined(PLATFORM_ESP32) && defined(TARGET_RX)
 #include "devSerialUpdate.h"
 #include "elrs_common.h"
 #include "hwTimer.h"

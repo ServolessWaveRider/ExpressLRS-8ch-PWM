@@ -6,10 +6,16 @@
  * SPDX-FileContributor: 2016-2022 Espressif Systems (Shanghai) CO LTD
  */
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_RX) && !defined(PLATFORM_ESP32_C2)
+#if defined(PLATFORM_ESP32) && defined(TARGET_RX)
 
 #include "stub_write_flash.h"
+#if __has_include("rom/miniz.h")
 #include "rom/miniz.h"
+#elif __has_include("miniz.h")
+#include "miniz.h"
+#else
+#error "miniz.h not found"
+#endif
 #include "slip.h"
 #include "soc_support.h"
 #include "stub_flasher.h"

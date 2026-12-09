@@ -16,7 +16,7 @@
  * Actual command handlers are implemented in stub_commands.c
  */
 
-#if defined(PLATFORM_ESP32) && defined(TARGET_RX) && !defined(PLATFORM_ESP32_C2)
+#if defined(PLATFORM_ESP32) && defined(TARGET_RX)
 
 #include "stub_flasher.h"
 #include "slip.h"
