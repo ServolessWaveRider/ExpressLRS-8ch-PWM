@@ -17,7 +17,9 @@
 #endif
 
 #define MCPWM_CHANNELS 12
-#define LEDC_CHANNELS 8
+// 通道数按芯片取：C2/C3 只有 6 个 LEDC 通道，写死 8 会让第 7/8 路 ledc_channel_config
+// 返回参数错误后仍返回通道号，导致静默无输出
+#define LEDC_CHANNELS SOC_LEDC_CHANNEL_NUM
 
 #define MCPWM_CHANNEL_FLAG 0x100
 #define LEDC_CHANNEL_FLAG 0x200

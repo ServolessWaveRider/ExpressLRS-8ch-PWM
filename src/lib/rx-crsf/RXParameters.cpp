@@ -264,9 +264,11 @@ void RXEndpoint::luaparamMappingChannelOut(propertiesCommon *item, uint8_t arg)
     // Truncate the select options before the ; following On/Off
     pwmModes[50] = '\0';
 
-#if defined(PLATFORM_ESP32)
+#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
     // DShot output (2 options)
     // ;DShot;DShot3D
+    // C2 has no RMT peripheral, so DShot has no implementation here. Offering the
+    // option would let the user select it and get a silently dead pin.
     if (GPIO_PIN_PWM_OUTPUTS[arg-1] != 0)   // DShot doesn't work with GPIO0, exclude it
     {
         pModeString = dshot;

@@ -2060,7 +2060,8 @@ void setup()
 {
     C2TRACE("setup enter");
     bool optionsOk = options_init();
-#if !defined(PLATFORM_ESP32_C2)
+    // 无 hardware.json 时起 WiFi 配网。C2 早前因「esp_wifi_start() 掉电」被排除，
+    // 该结论已在第二块 C2 上交叉验证推翻，恢复标准行为。
     if (!optionsOk)
     {
         // In the failure case we set the logging to the null logger so nothing crashes
@@ -2077,12 +2078,6 @@ void setup()
         setConnectionState(hardwareUndefined);
     }
     else
-#else
-    // 当前验证板在 esp_wifi_start() 的 PHY 上电阶段发生 POWERON/BROWNOUT；
-    // 这与 REV_MIN=100/200 无关。纯 RX 的 SX1280 链路不依赖 WiFi PHY，
-    // 无配置时先按固件默认值运行，对频使用 Lua Bind 或按钮。
-    (void)optionsOk;
-#endif
     {
 #if defined(PLATFORM_ESP32)
         // arduino-espressif32 HardwareSerial's constructor for UART0 saves and attaches to GPIO 1 and 3, which
