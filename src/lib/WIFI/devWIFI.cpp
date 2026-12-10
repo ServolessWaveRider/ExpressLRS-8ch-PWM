@@ -153,6 +153,8 @@ static void WebUpdateSendContent(AsyncWebServerRequest *request)
 {
   for (size_t i=0 ; i<WEB_ASSETS_COUNT ; i++) {
     if (request->url().equals(WEB_ASSETS[i].path)) {
+      DBGLN("asset %s size=%u freeheap=%u", request->url().c_str(),
+            (unsigned)WEB_ASSETS[i].size, (unsigned)ESP.getFreeHeap());
       AsyncWebServerResponse *response = request->beginResponse(200, WEB_ASSETS[i].content_type, WEB_ASSETS[i].data, WEB_ASSETS[i].size);
       response->addHeader("Content-Encoding", "gzip");
       request->send(response);
@@ -1290,6 +1292,12 @@ static void startServices()
   server.on("/forget", WebUpdateForget);
   server.on("/connect", WebUpdateConnect);
   server.on("/config", HTTP_GET, GetConfiguration);
+  server.on("/heap", HTTP_GET, [](AsyncWebServerRequest *request) {
+    String json = "{\"free\":" + String(ESP.getFreeHeap()) +
+                  ",\"min\":" + String(ESP.getMinFreeHeap()) +
+                  ",\"maxalloc\":" + String(ESP.getMaxAllocHeap()) + "}";
+    request->send(200, "application/json", json);
+  });
   server.on("/access", WebUpdateAccessPoint);
   server.on("/firmware.bin", WebUpdateGetFirmware);
 
