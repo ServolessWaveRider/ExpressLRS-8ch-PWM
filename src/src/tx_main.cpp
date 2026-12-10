@@ -112,11 +112,7 @@ device_affinity_t ui_devices[] = {
   {&RGB_device, 0},
   {&TXLUA_device, 1},
   {&ADC_device, 1},
-#if !defined(PLATFORM_ESP32_C2)
-  // 当前 DIY 验证板在 WiFi PHY 上电时复位；台架 TX 不注册 WiFi，
-  // 也不注册依赖 ESP-NOW 的 Backpack。RX 的 SX1280 链路不使用该 PHY。
   {&WIFI_device, 0},
-#endif
   {&Button_device, 0},
 #if defined(PLATFORM_ESP32)
 #if !defined(PLATFORM_ESP32_C2)

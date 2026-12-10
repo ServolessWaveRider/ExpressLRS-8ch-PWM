@@ -96,9 +96,7 @@ device_affinity_t ui_devices[] = {
   {&LED_device, 0},
   {&RXLUA_device, 0},
   {&RGB_device, 0},
-#if !defined(PLATFORM_ESP32_C2)  // 验证板 WiFi PHY 上电复位，RF/CRSF 不使用该 PHY
   {&WIFI_device, 0},
-#endif
   {&Button_device, 0},
   {&AnalogVbat_device, 0},
   {&ServoOut_device, 1},
