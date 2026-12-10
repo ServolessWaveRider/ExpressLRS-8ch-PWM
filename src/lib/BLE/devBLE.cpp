@@ -1,6 +1,12 @@
 #include "devBLE.h"
 
-// C2 没有蓝牙，BleGamepad 也不支持该芯片
+// C2 有 BLE 5.0，但 NimBLE 在 C2 上运行时会崩（实测）：
+//  1) NimBLEDevice::setPower() -> esp_ble_tx_power_set -> ble_txpwr_set 解空指针
+//     （MCAUSE=5 / MTVAL=0x18）。NimBLE-Arduino 给 ESP32-P4 加了跳过分支，没给 C2 加。
+//  2) 绕过 1) 之后，GATT 构建时 NimBLEAttValue::append() 又崩（MTVAL=0xa0）。
+//     空闲堆还有 102KB，不是简单 OOM；可疑点是 C2 预编译库的
+//     CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE 只有 4096（C3 是 5120）。
+// 两处都是上游缺口，修好之前 C2 不启用 BLE。详见 test-results/NIGHT-RESULTS.md。
 #if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
 
 #include "handset.h"
