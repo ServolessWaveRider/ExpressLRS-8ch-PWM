@@ -7,7 +7,7 @@
 //     空闲堆还有 102KB，不是简单 OOM；可疑点是 C2 预编译库的
 //     CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE 只有 4096（C3 是 5120）。
 // 两处都是上游缺口，修好之前 C2 不启用 BLE。详见 test-results/NIGHT-RESULTS.md。
-#if defined(PLATFORM_ESP32) && !defined(PLATFORM_ESP32_C2)
+#if defined(PLATFORM_ESP32) && (!defined(PLATFORM_ESP32_C2) || defined(C2_BLE_BENCH))
 
 #include "handset.h"
 #include "crsf_protocol.h"

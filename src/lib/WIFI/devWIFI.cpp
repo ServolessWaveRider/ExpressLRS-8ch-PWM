@@ -155,7 +155,17 @@ static void WebUpdateSendContent(AsyncWebServerRequest *request)
     if (request->url().equals(WEB_ASSETS[i].path)) {
       DBGLN("asset %s size=%u freeheap=%u", request->url().c_str(),
             (unsigned)WEB_ASSETS[i].size, (unsigned)ESP.getFreeHeap());
-      AsyncWebServerResponse *response = request->beginResponse(200, WEB_ASSETS[i].content_type, WEB_ASSETS[i].data, WEB_ASSETS[i].size);
+      // 分块填充而不是一次性交出整块数据：beginResponse(200, type, data, size)
+      // 会在 _respond() 里把整个资源拼进一个 String，而 C2 的 WiFi 模式下最大可分配
+      // 块只有约 5.8KB，15KB 的资源会 malloc 失败并 abort 连接。
+      AsyncWebServerResponse *response = request->beginResponse(
+          WEB_ASSETS[i].content_type, WEB_ASSETS[i].size,
+          [i](uint8_t *buffer, size_t maxLen, size_t index) -> size_t {
+            size_t remaining = WEB_ASSETS[i].size - index;
+            size_t toSend = remaining < maxLen ? remaining : maxLen;
+            memcpy_P(buffer, WEB_ASSETS[i].data + index, toSend);
+            return toSend;
+          });
       response->addHeader("Content-Encoding", "gzip");
       request->send(response);
       return;
