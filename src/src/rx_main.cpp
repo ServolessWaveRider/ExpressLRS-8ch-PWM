@@ -2176,6 +2176,11 @@ void setup()
 
     registerButtonFunction(ACTION_BIND, EnterBindingModeSafely);
     registerButtonFunction(ACTION_RESET_REBOOT, resetConfigAndReboot);
+    // ACTION_START_WIFI 在 elrs_common.h 里定义了但一直没注册，导致 RX 只能靠
+    // wifi-on-interval 进 WebUI，而它默认 -1 禁用、又只能通过 WebUI 本身配置。
+    registerButtonFunction(ACTION_START_WIFI, [](){
+        setConnectionState(wifiUpdate);
+    });
 
     devicesStart();
 
