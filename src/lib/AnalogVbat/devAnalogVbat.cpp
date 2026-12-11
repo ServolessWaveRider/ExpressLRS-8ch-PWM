@@ -102,6 +102,9 @@ static uint32_t readSmoothedAdc(uint8_t sourceIdx)
 
 static bool initialize()
 {
+#if defined(PLATFORM_ESP32_C2) && defined(C2_ADC_DIAG)
+    Serial.printf("$ADC init vbat_pin=%d defined=%d\n", hardware_pin(HARDWARE_vbat), (int)sourceIsDefined(0));
+#endif
     for (uint8_t sourceIdx = 0; sourceIdx < VOLTAGE_SOURCE_COUNT; ++sourceIdx)
     {
         if (sourceIsDefined(sourceIdx))
@@ -113,6 +116,9 @@ static bool initialize()
 
 static int start()
 {
+#if defined(PLATFORM_ESP32_C2) && defined(C2_ADC_DIAG)
+    Serial.printf("$ADC start atten=%d\n", hardware_int(voltageSources[0].atten));
+#endif
     vbatUpdateScale = 1;
 #if defined(PLATFORM_ESP32)
     analogReadResolution(12);
@@ -230,6 +236,14 @@ static int timeout()
             continue;
 
         uint32_t adc = analogRead(hardware_pin(voltageSources[sourceIdx].hardwarePin));
+#if defined(PLATFORM_ESP32_C2) && defined(C2_ADC_DIAG)
+        // C2 无 esp_adc_cal，adc 保持原始 12-bit 值，而 adcToMilliVolts() 按
+        // 「输入为毫伏」设计，所以 scale 在 C2 上的语义与标准平台不同，必须实测校准。
+        DBGLN("$ADC src=%u pin=%d raw=%u scale=%d mv=%d", sourceIdx,
+              hardware_pin(voltageSources[sourceIdx].hardwarePin), (unsigned)adc,
+              hardware_int(voltageSources[sourceIdx].scale),
+              (int)adcToMilliVolts(sourceIdx, adc));
+#endif
         int noReadingThreshold = hardware_int(voltageSources[sourceIdx].noReading);
         voltageSourceConnected[sourceIdx] = (noReadingThreshold < 0) || (adc > (uint32_t)noReadingThreshold);
 
