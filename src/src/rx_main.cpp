@@ -1488,6 +1488,11 @@ static void setupSerial1()
     //
     // init secondary serial and protocol
     //
+#if defined(BENCH_SERIAL1_CRSF)
+    // 台架专用：开机把第二串口强制成 CRSF，让 12S 板腾出来的 GPIO5/6 直接喂飞控。
+    // 生产固件不带这个宏，行为不变。设置后 config 会被标脏并按正常流程落盘。
+    config.SetSerial1Protocol(PROTOCOL_SERIAL1_CRSF);
+#endif
     int8_t serial1RXpin = GPIO_PIN_SERIAL1_RX;
 
     if (serial1RXpin == UNDEF_PIN)

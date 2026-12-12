@@ -261,6 +261,22 @@ void sendImmediateRC()
         // Verify the new channel data should be sent on
         const bool sendChannels = confirmFrameAvailable(&serial1);
 
+#if defined(BENCH_SERIAL1_HALFRATE)
+        // 台架专用：第二串口隔帧转发，把 500Hz 下的 RC 速率压到 ~248 帧/秒，
+        // 落回飞控 TASK_SERIAL（100 Hz / 115 字节每周期）的设计余量。
+        // 计数器只在「真的有帧要发」时前进：sendImmediateRC() 每个 Tock 都会调用
+        // （rx_main.cpp:815），按调用次数隔帧会错位。
+        static uint8_t serial1HalfrateFlip = 0;
+        if (sendChannels)
+        {
+            serial1HalfrateFlip ^= 1;
+            if (serial1HalfrateFlip)
+            {
+                return;
+            }
+        }
+#endif
+
         (*(serial1.io))->sendRCFrame(sendChannels, missed, ChannelData);
     }
 #endif
