@@ -246,7 +246,10 @@ static void setLedcMapped(pwm_channel_t channel, bool active, uint32_t raw)
             ledc_config[ch].attached = true;
         }
 
-        ledcWrite(ch, raw);
+        // Arduino 3.x 的 ledcWrite(pin, duty) 按引脚查通道，传通道号会悄悄写错通道（C2 上无输出）；
+        // 直接用 IDF 接口，2.x/3.x 行为一致
+        ledc_set_duty(SPEED_MODE, (ledc_channel_t)ch, raw);
+        ledc_update_duty(SPEED_MODE, (ledc_channel_t)ch);
     }
     else
     {
