@@ -69,15 +69,19 @@ void BluetoothJoystickBegin()
     gamepadConfig.setHatSwitchCount(0);
 
     bleGamepad = new BleGamepad("ELRS Joystick", "ELRS", 100);
-    bleGamepad->setTXPowerLevel(9);
 #if defined(PLATFORM_ESP32_C2)
     // C2 的预编译蓝牙库带 CONFIG_BT_LE_CONTROLLER_NPL_OS_PORTING_SUPPORT，NimBLE 主机
     // 通过 npl_funcs 表调用 NPL；该表只在 esp_bt_controller_init() 里由
     // npl_freertos_funcs_init() 填好。NimBLE-Arduino 自己在 IDF>=5 时不初始化控制器，
     // 所以必须先调 Arduino 的 btStart()，否则 npl_funcs=NULL，首次进临界区即崩。
+    // setTXPowerLevel() 走 NimBLEDevice::setPower()，C2 上在 init 之前调用会解空指针
+    // （ble_txpwr_set），台架这里直接跳过，用默认功率。
     btStart();
-#endif
     bleGamepad->begin(&gamepadConfig);
+#else
+    bleGamepad->setTXPowerLevel(9);
+    bleGamepad->begin(&gamepadConfig);
+#endif
 
     handset->setRCDataCallback(BluetoothJoystickUpdateValues);
 }

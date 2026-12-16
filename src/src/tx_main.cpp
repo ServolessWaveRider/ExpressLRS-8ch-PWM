@@ -1495,6 +1495,11 @@ void setup()
 
   devicesStart();
 
+#if defined(C2_BLE_BENCH)
+  // 台架：开机直接进入 BLE Joystick（等价于按下 ACTION_BLE_JOYSTICK）
+  setConnectionState(bleJoystick);
+#endif
+
   if (firmwareOptions.is_airport)
   {
     config.SetTlm(TLM_RATIO_1_2); // Force TLM ratio of 1:2 for balanced bi-dir link
