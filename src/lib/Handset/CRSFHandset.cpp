@@ -362,10 +362,13 @@ void CRSFHandset::handleOutput(const uint32_t receivedBytes)
         if (halfDuplex)
         {
 #if defined(BENCH_HALFDUPLEX_GUARD_US)
-            // 线路刚有字节 -> 遥控器还在发帧或还没切回接收，这一轮不抢线
-            if ((uint32_t)(micros() - lastRxUs) < (uint32_t)BENCH_HALFDUPLEX_GUARD_US)
+            // 遥控器这一帧刚解析完，USART 还没切回接收；等它切完再驱动线路，
+            // 否则会把遥测帧的头几个字节撞掉。这里只能小等，不能 return——
+            // handleOutput 只在收到完整帧时被调用，return 等于永远不发。
+            const uint32_t since = (uint32_t)(micros() - lastRxUs);
+            if (since < (uint32_t)BENCH_HALFDUPLEX_GUARD_US)
             {
-                return;
+                delayMicroseconds((uint32_t)BENCH_HALFDUPLEX_GUARD_US - since);
             }
 #endif
             periodBytesRemaining = std::min(maxPeriodBytes - receivedBytes % maxPeriodBytes, (uint32_t)maxPacketBytes);
