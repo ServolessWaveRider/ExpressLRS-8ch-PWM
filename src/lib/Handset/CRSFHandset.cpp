@@ -14,6 +14,13 @@
 #include "helpers.h"
 #include "logging.h"
 
+#if defined(BENCH_HALFDUPLEX_GUARD_US)
+// 台架宏：半双工下“最近一次收到遥控器字节”的时刻。
+// 遥控器发完一帧要切回接收，模块必须等它切完才能驱动线路，
+// 否则会把遥测帧的头几个字节撞掉（12 字节的链路统计帧丢 1 字节就整帧作废）。
+static uint32_t lastRxUs = 0;
+#endif
+
 #if defined(PLATFORM_ESP32)
 #include <hal/uart_ll.h>
 #include <soc/soc.h>
@@ -275,6 +282,12 @@ void CRSFHandset::handleInput()
     // Add new data, and then discard bytes until we start with header byte
     auto toRead = std::min(Port.available(), CRSF_MAX_PACKET_LEN - SerialInPacketPtr);
     SerialInPacketPtr += Port.readBytes(&inBuffer[SerialInPacketPtr], toRead);
+#if defined(BENCH_HALFDUPLEX_GUARD_US)
+    if (toRead)
+    {
+        lastRxUs = micros();
+    }
+#endif
 #if defined(PLATFORM_ESP32_C2) && defined(DEBUG_LOG)
     if (toRead)
     {
@@ -348,6 +361,13 @@ void CRSFHandset::handleOutput(const uint32_t receivedBytes)
         uint8_t periodBytesRemaining = HANDSET_TELEMETRY_FIFO_SIZE;
         if (halfDuplex)
         {
+#if defined(BENCH_HALFDUPLEX_GUARD_US)
+            // 线路刚有字节 -> 遥控器还在发帧或还没切回接收，这一轮不抢线
+            if ((uint32_t)(micros() - lastRxUs) < (uint32_t)BENCH_HALFDUPLEX_GUARD_US)
+            {
+                return;
+            }
+#endif
             periodBytesRemaining = std::min(maxPeriodBytes - receivedBytes % maxPeriodBytes, (uint32_t)maxPacketBytes);
             periodBytesRemaining = std::max(periodBytesRemaining, (uint8_t)10);
             if (!transmitting)
