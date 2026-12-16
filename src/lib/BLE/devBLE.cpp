@@ -17,6 +17,7 @@
 #include "devButton.h"
 
 #include <BleGamepad.h>
+#include "esp32-hal-bt.h"
 
 static BleGamepad *bleGamepad = nullptr;
 
@@ -69,6 +70,13 @@ void BluetoothJoystickBegin()
 
     bleGamepad = new BleGamepad("ELRS Joystick", "ELRS", 100);
     bleGamepad->setTXPowerLevel(9);
+#if defined(PLATFORM_ESP32_C2)
+    // C2 的预编译蓝牙库带 CONFIG_BT_LE_CONTROLLER_NPL_OS_PORTING_SUPPORT，NimBLE 主机
+    // 通过 npl_funcs 表调用 NPL；该表只在 esp_bt_controller_init() 里由
+    // npl_freertos_funcs_init() 填好。NimBLE-Arduino 自己在 IDF>=5 时不初始化控制器，
+    // 所以必须先调 Arduino 的 btStart()，否则 npl_funcs=NULL，首次进临界区即崩。
+    btStart();
+#endif
     bleGamepad->begin(&gamepadConfig);
 
     handset->setRCDataCallback(BluetoothJoystickUpdateValues);
