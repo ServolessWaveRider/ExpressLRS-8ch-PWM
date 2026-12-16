@@ -1604,6 +1604,13 @@ static void setupConfigAndPocCheck()
     eeprom.Begin();
     config.SetStorageProvider(&eeprom); // Pass pointer to the Config class for access to storage
     config.Load();
+#if defined(BENCH_PWM_CH01)
+    // 台架专用：强制 PWM ch0/ch1（GPIO5/6）为 50Hz，输入通道 1/2。
+    // 12S layout 把 5/6 定义成 serial1，默认配置会把它们设成 somSerial1RX/TX。
+    config.SetPwmChannel(0, US_CHANNEL_VALUE_CENTER - US_CHANNEL_VALUE_MIN, 0, false, som50Hz, false);
+    config.SetPwmChannel(1, US_CHANNEL_VALUE_CENTER - US_CHANNEL_VALUE_MIN, 1, false, som50Hz, false);
+    config.Commit();
+#endif
 
     // If bound, track number of plug/unplug cycles to go to binding mode in eeprom
     if (config.GetIsBound() && config.GetPowerOnCounter() < 3)
