@@ -421,15 +421,6 @@ static void GetGpsStatus(AsyncWebServerRequest *request)
     json["age_ms"] = gps.ageMs;
   }
 
-  {
-    extern uint32_t dbgLoopCount, dbgPollCount, dbgRxBytes, dbgAvail, dbgLastRxSize;
-    json["dbg_loop"] = dbgLoopCount;
-    json["dbg_poll"] = dbgPollCount;
-    json["dbg_rxbytes"] = dbgRxBytes;
-    json["dbg_avail"] = dbgAvail;
-    json["dbg_lastsize"] = dbgLastRxSize;
-  }
-
   response->setLength();
   request->send(response);
 }
