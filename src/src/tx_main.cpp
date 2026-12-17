@@ -21,7 +21,7 @@
 #include "devButton.h"
 #include "devVTX.h"
 #if defined(PLATFORM_ESP32)
-#if !defined(PLATFORM_ESP32_C2) || defined(C2_BLE_BENCH)
+#if !defined(PLATFORM_ESP32_C2) || defined(C2_BLE_BENCH) || defined(C2_BLE_ENABLE)
 #include "devBLE.h"
 #endif
 #include "devBackpack.h"
@@ -120,7 +120,7 @@ device_affinity_t ui_devices[] = {
 #if !defined(PLATFORM_ESP32_C2)
   {&BLE_device, 0},
   {&Backpack_device, 0},
-#elif defined(C2_BLE_BENCH)
+#elif defined(C2_BLE_BENCH) || defined(C2_BLE_ENABLE)
   {&BLE_device, 0},
 #endif
 #if !defined(PLATFORM_ESP32_C3) && !defined(PLATFORM_ESP32_C2)
