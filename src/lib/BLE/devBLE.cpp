@@ -18,6 +18,7 @@
 
 #include <BleGamepad.h>
 #include "esp32-hal-bt.h"
+#include "esp_bt.h"
 
 static BleGamepad *bleGamepad = nullptr;
 
@@ -76,8 +77,11 @@ void BluetoothJoystickBegin()
     // 所以必须先调 Arduino 的 btStart()，否则 npl_funcs=NULL，首次进临界区即崩。
     // setTXPowerLevel() 走 NimBLEDevice::setPower()，C2 上在 init 之前调用会解空指针
     // （ble_txpwr_set），台架这里直接跳过，用默认功率。
-    btStart();
+    DBGLN("BLE: before btStart heap=%u", (unsigned)ESP.getFreeHeap());
+    bool btOk = btStart();
+    DBGLN("BLE: btStart=%d status=%d heap=%u", (int)btOk, (int)esp_bt_controller_get_status(), (unsigned)ESP.getFreeHeap());
     bleGamepad->begin(&gamepadConfig);
+    DBGLN("BLE: begin returned heap=%u", (unsigned)ESP.getFreeHeap());
 #else
     bleGamepad->setTXPowerLevel(9);
     bleGamepad->begin(&gamepadConfig);
@@ -97,7 +101,18 @@ static bool initialize()
 static int timeout()
 {
     BluetoothJoystickBegin();
+#if defined(C2_BLE_BENCH) && defined(DEBUG_LOG)
+    {
+        TaskHandle_t th = xTaskGetHandle("server");
+        TaskHandle_t hh = xTaskGetHandle("nimble_host");
+        DBGLN("BLE diag: init=%d heap=%u srv=%d host=%d",
+              (int)NimBLEDevice::isInitialized(), (unsigned)ESP.getFreeHeap(),
+              th != NULL ? 1 : 0, hh != NULL ? 1 : 0);
+    }
+    return 1000;
+#else
     return DURATION_NEVER;
+#endif
 }
 
 static int event()
