@@ -19,8 +19,24 @@
 #include <BleGamepad.h>
 #include "esp32-hal-bt.h"
 #include "esp_bt.h"
+#include "esp_log.h"
 
 static BleGamepad *bleGamepad = nullptr;
+
+#if defined(PLATFORM_ESP32_C2) && defined(C2_BLE_BENCH)
+extern "C" void bleBenchLog(const char *msg)
+{
+    DBGLN("BLELIB: %s", msg);
+}
+
+static int benchLogVprintf(const char *fmt, va_list args)
+{
+    char buf[220];
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    DBGLN("ESPLOG: %s", buf);
+    return (int)strlen(buf);
+}
+#endif
 
 void BluetoothJoystickUpdateValues()
 {
@@ -77,6 +93,7 @@ void BluetoothJoystickBegin()
     // 所以必须先调 Arduino 的 btStart()，否则 npl_funcs=NULL，首次进临界区即崩。
     // setTXPowerLevel() 走 NimBLEDevice::setPower()，C2 上在 init 之前调用会解空指针
     // （ble_txpwr_set），台架这里直接跳过，用默认功率。
+    esp_log_set_vprintf(benchLogVprintf);
     DBGLN("BLE: before btStart heap=%u", (unsigned)ESP.getFreeHeap());
     bool btOk = btStart();
     DBGLN("BLE: btStart=%d status=%d heap=%u", (int)btOk, (int)esp_bt_controller_get_status(), (unsigned)ESP.getFreeHeap());
@@ -105,9 +122,10 @@ static int timeout()
     {
         TaskHandle_t th = xTaskGetHandle("server");
         TaskHandle_t hh = xTaskGetHandle("nimble_host");
-        DBGLN("BLE diag: init=%d heap=%u srv=%d host=%d",
+        int conns = (NimBLEDevice::getServer() != nullptr) ? (int)NimBLEDevice::getServer()->getConnectedCount() : -1;
+        DBGLN("BLE diag: init=%d heap=%u srv=%d host=%d conns=%d",
               (int)NimBLEDevice::isInitialized(), (unsigned)ESP.getFreeHeap(),
-              th != NULL ? 1 : 0, hh != NULL ? 1 : 0);
+              th != NULL ? 1 : 0, hh != NULL ? 1 : 0, conns);
     }
     return 1000;
 #else
