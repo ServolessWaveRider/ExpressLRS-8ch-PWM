@@ -1,16 +1,22 @@
 #include "SerialIO.h"
+#include "esp_rom_sys.h"
 
 void SerialIO::setFailsafe(bool failsafe)
 {
     this->failsafe = failsafe;
 }
 
+extern uint32_t dbgPollCount, dbgRxBytes, dbgAvail, dbgLastRxSize;
+
 void SerialIO::processSerialInput()
 {
     auto maxBytes = getMaxSerialReadSize();
     uint8_t buffer[maxBytes];
+    dbgPollCount++;
+    dbgAvail = (uint32_t)_inputPort->available();
     auto size = min(_inputPort->available(), maxBytes);
     _inputPort->readBytes(buffer, size);
+    if (size) { dbgRxBytes += size; dbgLastRxSize = size; }
     processBytes(buffer, size);
 }
 
