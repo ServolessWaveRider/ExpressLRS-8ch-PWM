@@ -760,7 +760,11 @@ static void UARTconnected()
     setConnectionState(awaitingModelId);
   }
   // But start the timer to get OpenTX sync going and a ModelID update sent
-  hwTimer::resume();
+  // (bleJoystick 模式下不能启动 hwTimer：ISR 会和 BLE 控制器初始化/运行冲突)
+  if (connectionState != bleJoystick)
+  {
+    hwTimer::resume();
+  }
 }
 
 void ResetPower()

@@ -20,10 +20,38 @@
 #include "esp32-hal-bt.h"
 #include "esp_bt.h"
 #include "esp_log.h"
+#include "esp_system.h"
 
 static BleGamepad *bleGamepad = nullptr;
 
 #if defined(PLATFORM_ESP32_C2) && defined(C2_BLE_BENCH)
+// 抓 panic 输出：ROM 的 printf 重定向到 RTC 内存，下次启动打出来（COM51 看不到 UART0）
+RTC_NOINIT_ATTR static char g_panicBuf[1536];
+RTC_NOINIT_ATTR static int g_panicLen;
+RTC_NOINIT_ATTR static uint32_t g_panicMagic;
+static void benchRomPutc(char c)
+{
+    if (g_panicMagic == 0x50A1C000u && g_panicLen >= 0 && g_panicLen < (int)sizeof(g_panicBuf) - 1)
+        g_panicBuf[g_panicLen++] = c;
+}
+static void benchPanicCaptureStart()
+{
+    g_panicLen = 0;
+    g_panicMagic = 0x50A1C000u;
+    memset(g_panicBuf, 0, sizeof(g_panicBuf));
+    ets_install_putc1((void (*)(char))benchRomPutc);
+}
+static void benchPanicCaptureReport()
+{
+    if (g_panicMagic == 0x50A1C000u && g_panicLen > 0)
+    {
+        g_panicBuf[g_panicLen < (int)sizeof(g_panicBuf) ? g_panicLen : (int)sizeof(g_panicBuf) - 1] = 0;
+        DBGLN("PANIC[%d]: %s", g_panicLen, g_panicBuf);
+    }
+    g_panicLen = 0;
+    g_panicMagic = 0;
+}
+
 extern "C" void bleBenchLog(const char *msg)
 {
     DBGLN("BLELIB: %s", msg);
@@ -94,9 +122,23 @@ void BluetoothJoystickBegin()
     // setTXPowerLevel() 走 NimBLEDevice::setPower()，C2 上在 init 之前调用会解空指针
     // （ble_txpwr_set），台架这里直接跳过，用默认功率。
     esp_log_set_vprintf(benchLogVprintf);
+    benchPanicCaptureStart();
+    // 进 BLE 前必须停掉 TX 的 hwTimer：上游只在 BLE_device.event() 里停过一次，
+    // 若之后遥控器 CRSF 连上（UARTconnected -> hwTimer::resume），定时器 ISR 会在
+    // esp_bt_controller_init() 期间并发跑，实机表现为 btStart 内 panic 重启。
+    hwTimer::stop();
     DBGLN("BLE: before btStart heap=%u", (unsigned)ESP.getFreeHeap());
-    bool btOk = btStart();
-    DBGLN("BLE: btStart=%d status=%d heap=%u", (int)btOk, (int)esp_bt_controller_get_status(), (unsigned)ESP.getFreeHeap());
+    {
+        esp_bt_controller_config_t btCfg = BT_CONTROLLER_INIT_CONFIG_DEFAULT();
+        DBGLN("BLE: ctl status0=%d heap=%u", (int)esp_bt_controller_get_status(), (unsigned)ESP.getFreeHeap());
+        esp_err_t btr = esp_bt_controller_init(&btCfg);
+        DBGLN("BLE: ctl init ret=%d status=%d heap=%u", (int)btr, (int)esp_bt_controller_get_status(), (unsigned)ESP.getFreeHeap());
+        if (btr == ESP_OK)
+        {
+            btr = esp_bt_controller_enable(ESP_BT_MODE_BLE);
+            DBGLN("BLE: ctl enable ret=%d status=%d heap=%u", (int)btr, (int)esp_bt_controller_get_status(), (unsigned)ESP.getFreeHeap());
+        }
+    }
     bleGamepad->begin(&gamepadConfig);
     DBGLN("BLE: begin returned heap=%u", (unsigned)ESP.getFreeHeap());
 #else
@@ -109,6 +151,10 @@ void BluetoothJoystickBegin()
 
 static bool initialize()
 {
+#if defined(C2_BLE_BENCH) && defined(DEBUG_LOG)
+    DBGLN("BLE boot: reset_reason=%d", (int)esp_reset_reason());
+    benchPanicCaptureReport();
+#endif
     registerButtonFunction(ACTION_BLE_JOYSTICK, [](){
         setConnectionState(bleJoystick);
     });
