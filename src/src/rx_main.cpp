@@ -126,6 +126,8 @@ bool crsfBaroSensorDetected = false;
 extern bool webserverPreventAutoStart;
 bool pwmSerialDefined = false;
 uint32_t serialBaud;
+// TEMP DEBUG (GPS)
+uint32_t dbgLoopCount = 0, dbgPollCount = 0, dbgRxBytes = 0, dbgAvail = 0, dbgLastRxSize = 0;
 
 /* SERIAL_PROTOCOL_TX is used by CRSF output */
 #define SERIAL_PROTOCOL_TX Serial
@@ -2151,6 +2153,7 @@ void setup()
         crsfRouter.addConnector(&otaConnector);
         setupSerial();
         setupSerial1();
+        Serial.printf("\n[DBG] proto=%d rxPin=%d txPin=%d baud=%u\n", (int)config.GetSerialProtocol(), (int)GPIO_PIN_RCSIGNAL_RX, (int)GPIO_PIN_RCSIGNAL_TX, (unsigned)serialBaud);
         C2TRACE("serial ok");
 #if defined(PLATFORM_ESP32_C2) && defined(DEBUG_LOG)
         // 没有独立日志口时，启动日志借用过 UART0；CRSF 已经在同一个口上跑起来了，
@@ -2208,6 +2211,18 @@ void loop()
 #endif
 {
     unsigned long now = millis();
+
+    dbgLoopCount++;
+
+    {
+        static bool dbgRebegin = false;
+        if (!dbgRebegin && now > 3000)
+        {
+            dbgRebegin = true;
+            Serial.end();
+            Serial.begin(115200, SERIAL_8N1, GPIO_PIN_RCSIGNAL_RX, GPIO_PIN_RCSIGNAL_TX, false);
+        }
+    }
 
     if (DataUlReceiver.HasFinishedData())
     {
