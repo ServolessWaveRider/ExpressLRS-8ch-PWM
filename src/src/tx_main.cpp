@@ -1516,6 +1516,18 @@ void loop()
 {
   uint32_t now = millis();
 
+#if defined(C2_BLE_AUTOJOY_DELAY_MS)
+  {
+    // 台架：开机 N ms 后自动进入 bleJoystick（等价于 Lua Tools 里点 [BLE Joystick]）
+    static uint32_t autoJoyStart = 0;
+    if (autoJoyStart == 0) autoJoyStart = millis();
+    if (connectionState != bleJoystick && (millis() - autoJoyStart) >= (uint32_t)C2_BLE_AUTOJOY_DELAY_MS)
+    {
+      setConnectionState(bleJoystick);
+    }
+  }
+#endif
+
 #if defined(C2_TX_DIAG)
   {
     static uint32_t last = 0, lastSend = 0, lastTicks = 0;

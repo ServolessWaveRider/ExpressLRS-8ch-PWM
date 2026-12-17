@@ -151,7 +151,7 @@ void BluetoothJoystickBegin()
 
 static bool initialize()
 {
-#if defined(C2_BLE_BENCH) && defined(DEBUG_LOG)
+#if defined(PLATFORM_ESP32_C2) && defined(DEBUG_LOG)
     DBGLN("BLE boot: reset_reason=%d", (int)esp_reset_reason());
     benchPanicCaptureReport();
 #endif
@@ -164,7 +164,7 @@ static bool initialize()
 static int timeout()
 {
     BluetoothJoystickBegin();
-#if defined(C2_BLE_BENCH) && defined(DEBUG_LOG)
+#if defined(PLATFORM_ESP32_C2) && defined(DEBUG_LOG) && (defined(C2_BLE_BENCH) || defined(C2_BLE_TEST_DIAG))
     {
         TaskHandle_t th = xTaskGetHandle("server");
         TaskHandle_t hh = xTaskGetHandle("nimble_host");
