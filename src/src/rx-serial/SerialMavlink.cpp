@@ -77,6 +77,48 @@ void SerialMavlink::processBytes(uint8_t *bytes, u_int16_t size)
     }
 }
 
+// 与 mavlink_msg_to_send_buffer() 等价，但不裁剪 v2 负载尾随 0：
+// 该库函数会缩短长度字段却不重算 CRC，遇到未裁剪的合法帧会生成坏帧。
+// msg 由解析器填充，msg->len / msg->ck 保留原始帧长度与校验和。
+static uint16_t mavlink_msg_to_send_buffer_untrimmed(uint8_t *buf, const mavlink_message_t *msg)
+{
+    uint8_t headerLen;
+    if (msg->magic == MAVLINK_STX_MAVLINK1)
+    {
+        headerLen = MAVLINK_CORE_HEADER_MAVLINK1_LEN + 1;
+        buf[0] = msg->magic;
+        buf[1] = msg->len;
+        buf[2] = msg->seq;
+        buf[3] = msg->sysid;
+        buf[4] = msg->compid;
+        buf[5] = msg->msgid & 0xFF;
+    }
+    else
+    {
+        headerLen = MAVLINK_CORE_HEADER_LEN + 1;
+        buf[0] = msg->magic;
+        buf[1] = msg->len;
+        buf[2] = msg->incompat_flags;
+        buf[3] = msg->compat_flags;
+        buf[4] = msg->seq;
+        buf[5] = msg->sysid;
+        buf[6] = msg->compid;
+        buf[7] = msg->msgid & 0xFF;
+        buf[8] = (msg->msgid >> 8) & 0xFF;
+        buf[9] = (msg->msgid >> 16) & 0xFF;
+    }
+    memcpy(buf + headerLen, _MAV_PAYLOAD(msg), msg->len);
+    uint16_t offset = headerLen + msg->len;
+    buf[offset++] = msg->ck[0];
+    buf[offset++] = msg->ck[1];
+    if (msg->magic != MAVLINK_STX_MAVLINK1 && (msg->incompat_flags & MAVLINK_IFLAG_SIGNED))
+    {
+        memcpy(buf + offset, msg->signature, MAVLINK_SIGNATURE_BLOCK_LEN);
+        offset += MAVLINK_SIGNATURE_BLOCK_LEN;
+    }
+    return offset;
+}
+
 void SerialMavlink::sendQueuedData(uint32_t maxBytesToSend)
 {
 
@@ -133,7 +175,7 @@ void SerialMavlink::sendQueuedData(uint32_t maxBytesToSend)
 
             // Forward message to the UART
             uint8_t buf[MAVLINK_MAX_PACKET_LEN];
-            uint16_t len = mavlink_msg_to_send_buffer(buf, &msg);
+            uint16_t len = mavlink_msg_to_send_buffer_untrimmed(buf, &msg);
             _outputPort->write(buf, len);
         }
     }
