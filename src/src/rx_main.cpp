@@ -1457,9 +1457,17 @@ static void setupSerial()
 #if defined(PLATFORM_ESP32_C2)
     // C2 主串口 UART0 首次 setBaud 会让 RX 方向失效（Serial.available() 永远为 0）。
     // 开机 3 秒后重开一次 UART0 恢复 RX；实测 GPS/NMEA 与 CRSF 输入均需要。
+    // 重开前读取当前硬件波特率：GPS 自动探测可能在 3 秒内已经切换过波特率，
+    // 用 setupSerial() 捕获的初始值重开会把 UART 拉回旧速率，与 SerialGPS 失步。
     deferExecutionMillis(3000, [serialBaud, serialConfig, invert]() {
+        uint32_t currentBaud = serialBaud;
+        uint32_t hardwareBaud = 0;
+        if (uart_get_baudrate(UART_NUM_0, &hardwareBaud) == ESP_OK && hardwareBaud > 0)
+        {
+            currentBaud = hardwareBaud;
+        }
         Serial.end();
-        Serial.begin(serialBaud, serialConfig, GPIO_PIN_RCSIGNAL_RX, GPIO_PIN_RCSIGNAL_TX, invert);
+        Serial.begin(currentBaud, serialConfig, GPIO_PIN_RCSIGNAL_RX, GPIO_PIN_RCSIGNAL_TX, invert);
     });
 #endif
 
