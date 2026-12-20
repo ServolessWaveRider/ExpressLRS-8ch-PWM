@@ -89,6 +89,8 @@ elif platform in ['espressif32']:
             chip = "esp32-s3"
         elif "ESP32C3" in target_name:
             chip = "esp32-c3"
+        elif "ESP32C2" in target_name:
+            chip = "esp32c2"
         else:
             chip = "esp32"
         env.Replace(
