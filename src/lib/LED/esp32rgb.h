@@ -25,7 +25,7 @@ public:
 
 private:
 #if defined(PLATFORM_ESP32_C2)
-    // WS2812 位流：UART 2.4Mbit/s，3 个 UART 位 = 1 个 WS2812 位，每灯 9 字节
+    // WS2812 位流：UART 2.4Mbit/s 7N1 反相，每灯 8 字节
     uint8_t *out_buffer = nullptr;
 #else
     uint16_t *out_buffer = nullptr;

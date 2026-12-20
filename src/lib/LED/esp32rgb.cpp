@@ -137,31 +137,33 @@ void ESP32LedDriverRGB::SetPixelColor(const int indexPixel, const RgbColor color
 
 #else // PLATFORM_ESP32_C2：无 I2S/RMT，用 UART1 TX 模拟 WS2812 时序
 
-// 2.4Mbit/s UART：1 位 = 0.4167us，3 位 = 1.25us（WS2812 位周期）
-//   0 -> 100 (0.4167us 高), 1 -> 110 (0.8333us 高)
-// 每颗灯 24 位 -> 72 UART 位 -> 9 字节，GRB/RGB 由派生类决定。
+// 2.4Mbit/s UART：1 个线位 = 0.4167us，3 个线位 = 1.25us。
+// 7N1 每帧共 9 个线位，恰好承载 3 个 WS2812 位；TX 反转后空闲为低。
+// 每颗灯 24 位 -> 8 个 UART 字节。已在 ESP32-C2 + GPIO5 实机验证。
 #include "driver/uart.h"
-#include "esp_rom_sys.h"
+#include "hal/uart_types.h"
 
 static constexpr uint32_t WS2812_UART_BAUD = 2400000;
-static constexpr size_t BYTES_PER_LED_C2 = 9;
+static constexpr size_t BYTES_PER_LED_C2 = 8;
 static constexpr size_t MAX_LEDS_C2 = 64;
+static bool ws2812_uart_ready = false;
 
-static void ws2812_appendBit(uint8_t *buffer, size_t &bitPos, const bool one)
+static uint8_t ws2812_encodeTriplet(const bool bits[3])
 {
-    // 三个 UART 位：1 -> 110, 0 -> 100；UART 空闲为高
-    const uint8_t code = one ? 0b110 : 0b100;
-    for (int i = 2; i >= 0; --i)
+    // 三个 WS 位分别位于 start/d0/d1、d2/d3/d4、d5/d6/stop。
+    // 正常 UART 位取反后，每个时隙为 100(0) 或 110(1)。
+    uint8_t value = 0x12;
+    for (int i = 0; i < 3; ++i)
     {
-        if (code & (1 << i))
-            buffer[bitPos >> 3] |= (1 << (7 - (bitPos & 7)));
-        ++bitPos;
+        if (!bits[i])
+            value |= 1u << (3 * i);
     }
+    return value;
 }
 
 ESP32LedDriver::ESP32LedDriver(const int count, const int pin) : num_leds(count), gpio_pin(pin)
 {
-    num_leds = std::min(count, static_cast<int>(MAX_LEDS_C2));
+    num_leds = std::max(0, std::min(count, static_cast<int>(MAX_LEDS_C2)));
     out_buffer_size = static_cast<size_t>(num_leds) * BYTES_PER_LED_C2;
     out_buffer = static_cast<uint8_t *>(calloc(out_buffer_size, 1));
 }
@@ -174,64 +176,78 @@ ESP32LedDriver::~ESP32LedDriver()
 
 void ESP32LedDriver::Begin() const
 {
-    if (gpio_pin < 0 || out_buffer == nullptr)
+    if (gpio_pin < 0 || out_buffer == nullptr || num_leds == 0)
         return;
+
     uart_config_t cfg = {};
     cfg.baud_rate = WS2812_UART_BAUD;
-    cfg.data_bits = UART_DATA_8_BITS;
+    cfg.data_bits = UART_DATA_7_BITS;
     cfg.parity = UART_PARITY_DISABLE;
     cfg.stop_bits = UART_STOP_BITS_1;
     cfg.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
     cfg.source_clk = UART_SCLK_DEFAULT;
-    uart_driver_install(UART_NUM_1, 0, out_buffer_size + 64, 0, nullptr, 0);
-    uart_param_config(UART_NUM_1, &cfg);
-    // 只接 TX，不接 RX（避免抢占主串口/serial1 的 RX 引脚）
-    uart_set_pin(UART_NUM_1, gpio_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+
+    // IDF 要求 RX buffer > UART_HW_FIFO_LEN；TX buffer 也必须为 0 或 > FIFO 长度。
+    // Serial1 可能已经安装同一 UART，此时只重新配置，不能重复 install。
+    esp_err_t result = ESP_OK;
+    if (!uart_is_driver_installed(UART_NUM_1))
+        result = uart_driver_install(UART_NUM_1, 256, std::max<size_t>(256, out_buffer_size + 64), 0, nullptr, 0);
+    if (result == ESP_OK)
+        result = uart_param_config(UART_NUM_1, &cfg);
+    if (result == ESP_OK)
+        result = uart_set_pin(UART_NUM_1, gpio_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    if (result == ESP_OK)
+        result = uart_set_line_inverse(UART_NUM_1, UART_SIGNAL_TXD_INV);
+    ws2812_uart_ready = result == ESP_OK;
 }
 
 void ESP32LedDriver::Show() const
 {
-    if (out_buffer == nullptr || gpio_pin < 0)
+    if (!ws2812_uart_ready || out_buffer == nullptr || gpio_pin < 0 || num_leds == 0)
         return;
     uart_write_bytes(UART_NUM_1, reinterpret_cast<const char *>(out_buffer), out_buffer_size);
-    // 复位码：>=50us 低电平（每 0x00 为 8 位 * 0.4167us = 3.33us）
-    static constexpr uint8_t resetBytes[24] = {0};
-    uart_write_bytes(UART_NUM_1, reinterpret_cast<const char *>(resetBytes), sizeof(resetBytes));
-    uart_wait_tx_done(UART_NUM_1, 100 / portTICK_PERIOD_MS);
+    uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(100));
+    // TX 反转后 UART 空闲为低，保持 80us 即满足 WS2812 reset。
+    delayMicroseconds(80);
 }
 
 void ESP32LedDriver::ClearTo(const RgbColor color, const int first, const int last)
 {
     const int begin = std::max(0, first);
-    const int endPixel = std::min(num_leds, last);
-    for (int i = begin; i < endPixel; ++i)
+    const int endPixel = std::max(last, num_leds - 1);
+    for (int i = begin; i <= endPixel; ++i)
         SetPixelColor(i, color);
 }
 
-static void ws2812_setPixel(ESP32LedDriver &driver, uint8_t *out_buffer, const int num_leds,
+static void ws2812_setPixel(uint8_t *out_buffer, const int num_leds,
                             const int indexPixel, const uint8_t c1, const uint8_t c2, const uint8_t c3)
 {
     if (indexPixel < 0 || indexPixel >= num_leds || out_buffer == nullptr)
         return;
+
+    const uint8_t colors[3] = {c1, c2, c3};
     uint8_t *led = out_buffer + static_cast<size_t>(indexPixel) * BYTES_PER_LED_C2;
     memset(led, 0, BYTES_PER_LED_C2);
-    size_t bitPos = 0;
-    const uint8_t colors[3] = {c1, c2, c3};
-    for (int channel = 0; channel < 3; ++channel)
+    for (size_t byteIndex = 0; byteIndex < BYTES_PER_LED_C2; ++byteIndex)
     {
-        for (int bit = 7; bit >= 0; --bit)
-            ws2812_appendBit(led, bitPos, colors[channel] & (1 << bit));
+        bool bits[3];
+        for (int slot = 0; slot < 3; ++slot)
+        {
+            const size_t bitIndex = byteIndex * 3 + slot;
+            bits[slot] = colors[bitIndex / 8] & (0x80 >> (bitIndex % 8));
+        }
+        led[byteIndex] = ws2812_encodeTriplet(bits);
     }
 }
 
 void ESP32LedDriverGRB::SetPixelColor(const int indexPixel, const RgbColor color)
 {
-    ws2812_setPixel(*this, out_buffer, num_leds, indexPixel, color.G, color.R, color.B);
+    ws2812_setPixel(out_buffer, num_leds, indexPixel, color.G, color.R, color.B);
 }
 
 void ESP32LedDriverRGB::SetPixelColor(const int indexPixel, const RgbColor color)
 {
-    ws2812_setPixel(*this, out_buffer, num_leds, indexPixel, color.R, color.G, color.B);
+    ws2812_setPixel(out_buffer, num_leds, indexPixel, color.R, color.G, color.B);
 }
 
 #endif
