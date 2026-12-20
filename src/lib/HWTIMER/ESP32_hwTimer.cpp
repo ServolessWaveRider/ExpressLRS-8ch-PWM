@@ -104,7 +104,10 @@ void ICACHE_RAM_ATTR hwTimer::resume()
         // Unlike the 8266 timer, the ESP32 timer can be started without delay.
         // It does not interrupt the currently running IsrCallback(), but triggers immediately once it has completed.
 #if defined(PLATFORM_ESP32_C2)
-        setAlarmTicks(1);   // 1 tick = 立即到点（计数器早已超过 1）
+        // 不要在 SX1280 RXdone ISR 内让首次 Tock 立即触发并执行 Radio.TXnb。
+        // 推迟 300us（1500 ticks），等 GPIO ISR 退出后再跑首次 Tock；
+        // 实测可修复 250Hz 1:2 时发 TLM 导致 RX 射频卡死、无法继续建链的问题。
+        setAlarmTicks(1500);
 #else
         timerAlarmWrite(timer, 0 * HWTIMER_TICKS_PER_US, true);
 #endif
