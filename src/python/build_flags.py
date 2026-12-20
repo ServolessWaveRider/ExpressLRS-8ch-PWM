@@ -9,6 +9,7 @@ import re
 import elrs_helpers
 
 build_flags = env.get('BUILD_FLAGS', [])
+env_build_flags = list(build_flags)
 json_flags = {}
 UIDbytes = ""
 define = ""
@@ -34,33 +35,35 @@ def dequote(str):
     return str
 
 def process_json_flag(define):
-    parts = re.search(r"-D(.*)\s*=\s*(.*)$", define)
+    define = define.strip()
+    parts = re.search(r"-D\s*(.*?)\s*=\s*(.*)$", define)
     if parts and define.startswith("-D"):
-        if parts.group(1) == "MY_BINDING_PHRASE":
+        name = parts.group(1).strip()
+        if name == "MY_BINDING_PHRASE":
             json_flags['uid'] = [x for x in hashlib.md5(define.encode()).digest()[0:6]]
-        if parts.group(1) == "HOME_WIFI_SSID":
+        if name == "HOME_WIFI_SSID":
             json_flags['wifi-ssid'] = dequote(parts.group(2))
-        if parts.group(1) == "HOME_WIFI_PASSWORD":
+        if name == "HOME_WIFI_PASSWORD":
             json_flags['wifi-password'] = dequote(parts.group(2))
-        if parts.group(1) == "AUTO_WIFI_ON_INTERVAL":
-            parts = re.search(r"-D(.*)\s*=\s*\"?([0-9]+).*\"?$", define)
-            json_flags['wifi-on-interval'] = int(dequote(parts.group(2)))
-        if parts.group(1) == "TLM_REPORT_INTERVAL_MS"  and not isRX:
-            parts = re.search(r"-D(.*)\s*=\s*\"?([0-9]+).*\"?$", define)
-            json_flags['tlm-interval'] = int(dequote(parts.group(2)))
-        if parts.group(1) == "FAN_MIN_RUNTIME"  and not isRX:
-            parts = re.search(r"-D(.*)\s*=\s*\"?([0-9]+).*\"?$", define)
-            json_flags['fan-runtime'] = int(dequote(parts.group(2)))
-        if parts.group(1) == "RCVR_UART_BAUD" and isRX:
-            parts = re.search(r"-D(.*)\s*=\s*\"?([0-9]+).*\"?$", define)
-            json_flags['rcvr-uart-baud'] = int(dequote(parts.group(2)))
-        if parts.group(1) == "USE_AIRPORT_AT_BAUD":
-            parts = re.search(r"-D(.*)\s*=\s*\"?([0-9]+).*\"?$", define)
+        if name == "AUTO_WIFI_ON_INTERVAL":
+            value = re.search(r"-D\s*.*?=\s*\"?([0-9]+).*\"?$", define)
+            json_flags['wifi-on-interval'] = int(dequote(value.group(1)))
+        if name == "TLM_REPORT_INTERVAL_MS" and not isRX:
+            value = re.search(r"-D\s*.*?=\s*\"?([0-9]+).*\"?$", define)
+            json_flags['tlm-interval'] = int(dequote(value.group(1)))
+        if name == "FAN_MIN_RUNTIME" and not isRX:
+            value = re.search(r"-D\s*.*?=\s*\"?([0-9]+).*\"?$", define)
+            json_flags['fan-runtime'] = int(dequote(value.group(1)))
+        if name == "RCVR_UART_BAUD" and isRX:
+            value = re.search(r"-D\s*.*?=\s*\"?([0-9]+).*\"?$", define)
+            json_flags['rcvr-uart-baud'] = int(dequote(value.group(1)))
+        if name == "USE_AIRPORT_AT_BAUD":
+            value = re.search(r"-D\s*.*?=\s*\"?([0-9]+).*\"?$", define)
             json_flags['is-airport'] = True
             if isRX:
-                json_flags['rcvr-uart-baud'] = int(dequote(parts.group(2)))
+                json_flags['rcvr-uart-baud'] = int(dequote(value.group(1)))
             else:
-                json_flags['airport-uart-baud'] = int(dequote(parts.group(2)))
+                json_flags['airport-uart-baud'] = int(dequote(value.group(1)))
     if define == "-DUNLOCK_HIGHER_POWER"  and not isRX:
         json_flags['unlock-higher-power'] = True
     if define == "-DLOCK_ON_FIRST_CONNECTION" and isRX:
@@ -139,6 +142,10 @@ json_flags['wifi-on-interval'] = -1
 
 process_flags("user_defines.txt")
 process_flags("super_defines.txt") # allow secret super_defines to override user_defines
+# PlatformIO env-specific build_flags (e.g. bench env overrides) are more specific
+# than user_defines.txt; apply their JSON-backed options last so they win.
+for define in env_build_flags:
+    process_json_flag(define)
 version_to_env()
 build_flags.append("-DLATEST_COMMIT=" + get_git_sha())
 build_flags.append("-DLATEST_VERSION=" + get_version())
